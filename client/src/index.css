@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+:root {
+  --color-accent: #059669;
+  --color-accent-hover: #08C48A;
+  --color-accent-solid: #047857;
+  --color-accent-solid-hover: #065F46;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #F2FDF9;
+  --color-accent-on-subtle: #074B36;
+  --color-accent-border: #B7E4D3;
+  --color-focus-ring: #089B6E;
+
+  --color-bg: #FFFFFF;
+  --color-surface: #F7F8F7;
+  --color-elevated: #FFFFFF;
+  --color-border: #DADDDC;
+  --color-border-strong: #BFC5C3;
+  --color-dot-grid: #DADDDC;
+
+  --color-text-primary: #1E2422;
+  --color-text-body: #3D4341;
+  --color-text-muted: #616B68;
+
+  --color-status-online: #11924E;
+  --color-status-warn: #B98713;
+  --color-status-error: #DF2616;
+}
+
+.dark {
+  --color-accent: #10B981;
+  --color-accent-hover: #34D399;
+  --color-accent-solid: #047857;
+  --color-accent-solid-hover: #065F46;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #132A22;
+  --color-accent-on-subtle: #6EE7B7;
+  --color-accent-border: #1F4D3D;
+  --color-focus-ring: #10B981;
+
+  --color-bg: #111413;
+  --color-surface: #181D1B;
+  --color-elevated: #202724;
+  --color-border: #2E3734;
+  --color-border-strong: #3F4B47;
+  --color-dot-grid: #2E3734;
+
+  --color-text-primary: #ECEFEC;
+  --color-text-body: #D0D7D3;
+  --color-text-muted: #9BA8A3;
+
+  --color-status-online: #10B981;
+  --color-status-warn: #EAB308;
+  --color-status-error: #F87171;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.dot-grid-bg {
+  background-image: radial-gradient(var(--color-dot-grid) 1.15px, transparent 1.15px);
+  background-size: 20px 20px;
+}
+
+@keyframes message-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-message-enter {
+  animation: message-enter 140ms ease-out both;
+}
+
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+.typing-dot-1 {
+  animation: typing-dot 1.2s ease-in-out infinite;
+}
+
+.typing-dot-2 {
+  animation: typing-dot 1.2s ease-in-out 0.16s infinite;
+}
+
+.typing-dot-3 {
+  animation: typing-dot 1.2s ease-in-out 0.32s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-message-enter,
+  .typing-dot-1,
+  .typing-dot-2,
+  .typing-dot-3 {
+    animation: none;
+  }
+}

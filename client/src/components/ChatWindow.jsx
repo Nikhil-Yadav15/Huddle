@@ -1,0 +1,519 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowLeft,
+  Check,
+  Copy,
+  SendHorizontal,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { copyTextToClipboard } from '../lib/clipboard.js';
+import { useChatStore } from '../store/useChatStore.js';
+import MessageBubble from './MessageBubble.jsx';
+
+const EMPTY_MESSAGES = [];
+const EMPTY_TYPING = {};
+
+export default function ChatWindow() {
+  const me = useChatStore((s) => s.me);
+  const participants = useChatStore((s) => s.participants);
+  const departedPeers = useChatStore((s) => s.departedPeers);
+  const activeChatId = useChatStore((s) => s.activeChatId);
+  const messages = useChatStore(
+    (s) => s.messagesByChat[s.activeChatId] || EMPTY_MESSAGES
+  );
+  const typingMap = useChatStore(
+    (s) => s.typingByChat[s.activeChatId] || EMPTY_TYPING
+  );
+  const draft = useChatStore(
+    (s) => s.draftsByChat[s.activeChatId] ?? ''
+  );
+  const sendError = useChatStore((s) => s.sendError);
+
+  const setActiveChat = useChatStore((s) => s.setActiveChat);
+  const deleteChat = useChatStore((s) => s.deleteChat);
+  const setDraft = useChatStore((s) => s.setDraft);
+  const sendMessage = useChatStore((s) => s.sendMessage);
+  const clearSendError = useChatStore((s) => s.clearSendError);
+  const emitTypingStart = useChatStore((s) => s.emitTypingStart);
+  const emitTypingStop = useChatStore((s) => s.emitTypingStop);
+
+  const [isSending, setIsSending] = useState(false);
+  const [copiedChat, setCopiedChat] = useState(false);
+  const [showNewMessagesPill, setShowNewMessagesPill] = useState(false);
+
+  const scrollRef = useRef(null);
+  const textareaRef = useRef(null);
+  const isNearBottomRef = useRef(true);
+  const prevChatIdRef = useRef(null);
+  const prevMessageCountRef = useRef(0);
+
+  const isTypingRef = useRef(false);
+  const lastTypingEmitRef = useRef(0);
+  const typingIdleTimerRef = useRef(null);
+  const copyChatTimerRef = useRef(null);
+
+  const isGroup = activeChatId === 'everyone';
+  const activePeer = !isGroup
+    ? participants.find((p) => p.id === activeChatId)
+    : null;
+  const departedPeer =
+    !isGroup && !activePeer ? departedPeers[activeChatId] : null;
+  const isDeparted = Boolean(departedPeer);
+
+  const chatTitle = isGroup
+    ? 'Everyone'
+    : activePeer?.name || departedPeer?.name || 'Conversation';
+  const typingNames = Object.values(typingMap);
+
+  const scrollToBottom = (behavior = 'auto') => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+    isNearBottomRef.current = true;
+    setShowNewMessagesPill(false);
+  };
+
+  const stopTypingNow = (targetId) => {
+    if (typingIdleTimerRef.current) {
+      clearTimeout(typingIdleTimerRef.current);
+      typingIdleTimerRef.current = null;
+    }
+    if (isTypingRef.current && targetId) {
+      isTypingRef.current = false;
+      emitTypingStop(targetId);
+    }
+  };
+
+  // Reset scroll, typing, and textarea height when switching chats
+  useEffect(() => {
+    const prevTarget = prevChatIdRef.current;
+    if (prevTarget && prevTarget !== activeChatId) {
+      stopTypingNow(prevTarget);
+    }
+    prevChatIdRef.current = activeChatId;
+    prevMessageCountRef.current = messages.length;
+    isNearBottomRef.current = true;
+    setShowNewMessagesPill(false);
+    setCopiedChat(false);
+    if (copyChatTimerRef.current) {
+      clearTimeout(copyChatTimerRef.current);
+      copyChatTimerRef.current = null;
+    }
+
+    requestAnimationFrame(() => {
+      scrollToBottom('auto');
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+        const nextHeight = Math.min(textareaRef.current.scrollHeight, 120);
+        textareaRef.current.style.height = `${nextHeight}px`;
+      }
+    });
+  }, [activeChatId]);
+
+  // Clean up typing and copy timers on unmount
+  useEffect(() => {
+    return () => {
+      if (typingIdleTimerRef.current) {
+        clearTimeout(typingIdleTimerRef.current);
+      }
+      if (copyChatTimerRef.current) {
+        clearTimeout(copyChatTimerRef.current);
+      }
+      if (isTypingRef.current && prevChatIdRef.current) {
+        emitTypingStop(prevChatIdRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyChat = async () => {
+    if (messages.length === 0) return;
+    const transcript = messages
+      .map((msg) => {
+        const time = msg.timestamp
+          ? new Date(msg.timestamp).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : '';
+        const sender =
+          msg.fromId === me?.id ? `${me?.name || 'You'} (You)` : msg.fromName;
+        return `${time ? `[${time}] ` : ''}${sender}: ${msg.text}`;
+      })
+      .join('\n');
+
+    const ok = await copyTextToClipboard(transcript);
+    if (!ok) return;
+
+    setCopiedChat(true);
+    if (copyChatTimerRef.current) {
+      clearTimeout(copyChatTimerRef.current);
+    }
+    copyChatTimerRef.current = setTimeout(() => {
+      setCopiedChat(false);
+      copyChatTimerRef.current = null;
+    }, 1500);
+  };
+
+  // Smart auto-scroll when new messages arrive
+  useEffect(() => {
+    const prevCount = prevMessageCountRef.current;
+    prevMessageCountRef.current = messages.length;
+
+    if (messages.length <= prevCount) return;
+
+    const latest = messages[messages.length - 1];
+    const isOwnLatest = latest?.fromId === me?.id;
+
+    if (isOwnLatest || isNearBottomRef.current) {
+      requestAnimationFrame(() => scrollToBottom('smooth'));
+    } else {
+      setShowNewMessagesPill(true);
+    }
+  }, [messages, me?.id]);
+
+  // Keep textarea height synced with draft
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [draft]);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom =
+      el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom <= 80;
+    isNearBottomRef.current = nearBottom;
+    if (nearBottom && showNewMessagesPill) {
+      setShowNewMessagesPill(false);
+    }
+  };
+
+  const handleInputChange = (e) => {
+    const nextValue = e.target.value;
+    setDraft(activeChatId, nextValue);
+    if (sendError) clearSendError();
+
+    if (!nextValue.trim()) {
+      stopTypingNow(activeChatId);
+      return;
+    }
+
+    const now = Date.now();
+    if (!isTypingRef.current || now - lastTypingEmitRef.current >= 2000) {
+      isTypingRef.current = true;
+      lastTypingEmitRef.current = now;
+      emitTypingStart(activeChatId);
+    }
+
+    if (typingIdleTimerRef.current) {
+      clearTimeout(typingIdleTimerRef.current);
+    }
+    typingIdleTimerRef.current = setTimeout(() => {
+      stopTypingNow(activeChatId);
+    }, 2500);
+  };
+
+  const handleSend = async () => {
+    const trimmed = draft.trim();
+    if (!trimmed || isSending || !activeChatId || isDeparted) return;
+
+    stopTypingNow(activeChatId);
+    setIsSending(true);
+    await sendMessage(activeChatId, trimmed);
+    setIsSending(false);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  };
+
+  const handleKeyDown = (e) => {
+    if (
+      e.key === 'Enter' &&
+      !e.shiftKey &&
+      !e.nativeEvent.isComposing &&
+      e.keyCode !== 229
+    ) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const formatTypingLabel = () => {
+    if (typingNames.length === 1) {
+      return `${typingNames[0]} is typing`;
+    }
+    if (typingNames.length === 2) {
+      return `${typingNames[0]} and ${typingNames[1]} are typing`;
+    }
+    return `${typingNames.length} people are typing`;
+  };
+
+  return (
+    <section
+      aria-label={`Chat with ${chatTitle}`}
+      className="flex flex-col flex-1 min-w-0 min-h-0 bg-[var(--color-bg)]"
+    >
+      {/* Chat header */}
+      <header className="shrink-0 px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg)] flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setActiveChat(null)}
+            aria-label="Back to participants"
+            className="md:hidden shrink-0 p-1.5 -ml-1.5 rounded-md text-[var(--color-text-body)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+          >
+            <ArrowLeft size={18} strokeWidth={1.75} />
+          </button>
+
+          {isGroup ? (
+            <span className="shrink-0 flex items-center justify-center h-8 w-8 rounded-lg bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] text-[var(--color-accent)]">
+              <Users size={16} strokeWidth={1.75} />
+            </span>
+          ) : (
+            <span className="relative shrink-0 flex items-center justify-center h-8 w-8 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] font-display text-xs font-semibold text-[var(--color-text-body)]">
+              {chatTitle.charAt(0).toUpperCase()}
+              {!isDeparted && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[var(--color-status-online)] ring-2 ring-[var(--color-bg)]"
+                />
+              )}
+            </span>
+          )}
+
+          <div className="min-w-0">
+            <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[var(--color-text-primary)] truncate">
+              {chatTitle}
+            </h2>
+            <p className="text-xs text-[var(--color-text-muted)] truncate">
+              {isGroup ? (
+                <span className="font-mono tabular-nums">
+                  {participants.length} participants
+                  {me?.id ? ` · You: ${me.id}` : ''}
+                </span>
+              ) : isDeparted ? (
+                <span>
+                  Left workspace ·{' '}
+                  <span className="font-mono">ID: {departedPeer.id}</span>
+                </span>
+              ) : (
+                <span>
+                  Online ·{' '}
+                  <span className="font-mono">
+                    ID: {activePeer?.id || activeChatId}
+                  </span>
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="shrink-0 flex items-center gap-1.5">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleCopyChat}
+              aria-label={copiedChat ? 'Chat copied' : 'Copy chat'}
+              title={copiedChat ? 'Copied chat' : 'Copy chat'}
+              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                copiedChat
+                  ? 'border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)]'
+                  : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
+              }`}
+            >
+              {copiedChat ? (
+                <>
+                  <Check size={14} strokeWidth={2} />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy size={14} strokeWidth={1.75} />
+                  <span className="hidden sm:inline">Copy chat</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {isDeparted && (
+            <button
+              type="button"
+              onClick={() => deleteChat(activeChatId)}
+              aria-label="Delete chat"
+              title="Delete chat"
+              className="shrink-0 p-2 rounded-lg border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[#DF2616] dark:hover:text-[#F87171] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+            >
+              <Trash2 size={16} strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Messages area */}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-3"
+        >
+          {messages.length === 0 ? (
+            <div className="h-full flex items-center justify-center text-center px-4">
+              <div className="max-w-xs">
+                <p className="text-sm font-medium text-[var(--color-text-body)]">
+                  No messages yet
+                </p>
+                <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                  {isDeparted
+                    ? `${chatTitle} left the workspace before any messages were sent.`
+                    : isGroup
+                      ? 'Send a message to everyone currently online.'
+                      : `Start a direct conversation with ${chatTitle}.`}
+                </p>
+              </div>
+            </div>
+          ) : (
+            messages.map((msg) => (
+              <MessageBubble
+                key={msg.id}
+                message={msg}
+                isOwn={msg.fromId === me?.id}
+                showSenderName={isGroup}
+              />
+            ))
+          )}
+        </div>
+
+        {showNewMessagesPill && (
+          <button
+            type="button"
+            onClick={() => scrollToBottom('smooth')}
+            aria-label="Jump to new messages"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-[#047857] hover:bg-[#065F46] px-3.5 py-1.5 text-xs font-medium text-white border border-[#074B36]/20 transition-colors cursor-pointer"
+          >
+            <span>New messages</span>
+            <ArrowDown size={14} strokeWidth={1.75} />
+          </button>
+        )}
+      </div>
+
+      {/* Footer: departed banner OR active composer */}
+      {isDeparted ? (
+        <footer className="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-4 sm:px-6 py-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[var(--color-text-primary)] truncate">
+                {chatTitle} left the workspace
+              </p>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                History remains readable until you delete this conversation.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => deleteChat(activeChatId)}
+              aria-label={`Delete chat with ${chatTitle}`}
+              className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-xs font-medium text-[#DF2616] dark:text-[#F87171] hover:border-[#F5C2BE] dark:hover:border-[#5E2323] hover:bg-[#FEF2F2] dark:hover:bg-[#2C1515] transition-colors cursor-pointer"
+            >
+              <Trash2 size={14} strokeWidth={1.75} />
+              <span>Delete chat</span>
+            </button>
+          </div>
+        </footer>
+      ) : (
+        <footer className="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-bg)] px-4 sm:px-6 py-3 space-y-2">
+          {typingNames.length > 0 && (
+            <div
+              aria-live="polite"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] px-3 py-1 text-xs text-[var(--color-text-body)]"
+            >
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-1" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-2" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-3" />
+              </span>
+              <span className="truncate max-w-[240px] sm:max-w-sm">
+                {formatTypingLabel()}
+              </span>
+            </div>
+          )}
+
+          {sendError && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-2 rounded-lg border border-[#F5C2BE] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B] dark:border-[#5E2323] dark:bg-[#2C1515] dark:text-[#FCA5A5]"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-[#DF2616] dark:text-[#F87171]"
+                />
+                <span className="truncate">{sendError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearSendError}
+                aria-label="Dismiss error"
+                className="shrink-0 p-0.5 rounded hover:bg-[#FEE2E2] dark:hover:bg-[#3F1D1D] text-[#991B1B] dark:text-[#FCA5A5] cursor-pointer"
+              >
+                <X size={14} strokeWidth={1.75} />
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-end gap-2">
+            <div className="flex-1 min-w-0">
+              <label htmlFor="message-composer" className="sr-only">
+                Message {chatTitle}
+              </label>
+              <textarea
+                ref={textareaRef}
+                id="message-composer"
+                rows={1}
+                maxLength={4000}
+                value={draft}
+                onChange={handleInputChange}
+                onKeyDown={handleKeyDown}
+                onBlur={() => stopTypingNow(activeChatId)}
+                placeholder={`Message ${chatTitle}…`}
+                className="block w-full resize-none rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] transition-colors leading-5 max-h-[120px] overflow-y-auto"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={!draft.trim() || isSending}
+              aria-label="Send message"
+              className="shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-xl bg-[#047857] text-white hover:bg-[#065F46] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-border-strong)] disabled:border disabled:border-[var(--color-border)] disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              <SendHorizontal size={17} strokeWidth={1.75} />
+            </button>
+          </div>
+
+          {draft.length > 3500 && (
+            <div className="flex justify-end">
+              <span
+                className={`font-mono tabular-nums text-[11px] ${
+                  draft.length >= 4000
+                    ? 'text-[#DF2616] dark:text-[#F87171]'
+                    : 'text-[var(--color-text-muted)]'
+                }`}
+              >
+                {draft.length}/4000
+              </span>
+            </div>
+          )}
+        </footer>
+      )}
+    </section>
+  );
+}

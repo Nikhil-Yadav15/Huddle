@@ -1,0 +1,145 @@
+import { io } from 'socket.io-client';
+
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+
+export const socket = io(SERVER_URL, {
+  autoConnect: false,
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 1000,
+  reconnectionDelayMax: 5000,
+});
+
+let listenersBound = false;
+let initialConnectHandler = null;
+let initialErrorHandler = null;
+
+function clearInitialHandlers() {
+  if (initialConnectHandler) {
+    socket.off('connect', initialConnectHandler);
+    initialConnectHandler = null;
+  }
+  if (initialErrorHandler) {
+    socket.off('connect_error', initialErrorHandler);
+    initialErrorHandler = null;
+  }
+}
+
+/**
+ * Registers singleton Socket.IO listeners once (React StrictMode-safe).
+ */
+export function initSocketListeners(useChatStore) {
+  if (listenersBound) return;
+  listenersBound = true;
+
+  socket.on('connect', () => {
+    const state = useChatStore.getState();
+    state.setConnectionStatus('connected');
+
+    // Auto re-join when reconnecting after an established session
+    if (state.joinedName && !state.isJoining) {
+      socket.emit('join', { name: state.joinedName }, (ack) => {
+        if (ack?.ok) {
+          useChatStore.getState().handleJoinSuccess(ack.user, ack.participants);
+        } else {
+          useChatStore.getState().handleReconnectJoinFailure(
+            ack?.error || 'Session expired. Please join again.'
+          );
+        }
+      });
+    }
+  });
+
+  socket.on('disconnect', (reason) => {
+    const state = useChatStore.getState();
+    if (reason === 'io client disconnect') {
+      state.setConnectionStatus('disconnected');
+    } else if (state.joinedName || state.isJoining) {
+      state.setConnectionStatus('reconnecting');
+    } else {
+      state.setConnectionStatus('disconnected');
+    }
+  });
+
+  socket.on('connect_error', () => {
+    const state = useChatStore.getState();
+    if (state.joinedName) {
+      state.setConnectionStatus('reconnecting');
+    }
+  });
+
+  socket.io.on('reconnect_attempt', () => {
+    const state = useChatStore.getState();
+    if (state.joinedName) {
+      state.setConnectionStatus('reconnecting');
+    }
+  });
+
+  socket.io.on('reconnect_failed', () => {
+    useChatStore.getState().setConnectionStatus('disconnected');
+  });
+
+  socket.on('participants:update', (participants) => {
+    useChatStore.getState().handleParticipantsUpdate(participants);
+  });
+
+  socket.on('dm:receive', (message) => {
+    useChatStore.getState().handleDmReceive(message);
+  });
+
+  socket.on('group:receive', (message) => {
+    useChatStore.getState().handleGroupReceive(message);
+  });
+
+  socket.on('typing:update', (payload) => {
+    useChatStore.getState().handleTypingUpdate(payload);
+  });
+}
+
+/**
+ * Connects (if needed) and emits `join` with the provided display name.
+ */
+export function connectAndJoin(name, useChatStore) {
+  clearInitialHandlers();
+
+  const emitJoin = () => {
+    socket.emit('join', { name }, (ack) => {
+      if (ack?.ok) {
+        useChatStore.getState().handleJoinSuccess(ack.user, ack.participants);
+      } else {
+        useChatStore.getState().handleJoinError(
+          ack?.error || 'Could not join workspace.'
+        );
+      }
+    });
+  };
+
+  if (socket.connected) {
+    emitJoin();
+    return;
+  }
+
+  initialConnectHandler = () => {
+    clearInitialHandlers();
+    emitJoin();
+  };
+
+  initialErrorHandler = () => {
+    clearInitialHandlers();
+    socket.disconnect();
+    useChatStore
+      .getState()
+      .handleJoinError('Unable to reach the server. Check your connection and try again.');
+  };
+
+  socket.once('connect', initialConnectHandler);
+  socket.once('connect_error', initialErrorHandler);
+  socket.connect();
+}
+
+export function disconnectSocket() {
+  clearInitialHandlers();
+  if (socket.connected || socket.active) {
+    socket.disconnect();
+  }
+}
