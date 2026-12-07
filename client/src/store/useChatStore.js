@@ -61,6 +61,12 @@ function scheduleSendErrorClear(set) {
   }, 5000);
 }
 
+function isTabVisible() {
+  return (
+    typeof document === 'undefined' || document.visibilityState === 'visible'
+  );
+}
+
 function clearTypingForUser(typingByChat, chatId, userId) {
   const chatTyping = typingByChat[chatId];
   if (!chatTyping || !(userId in chatTyping)) {
@@ -227,21 +233,88 @@ export const useChatStore = create((set, get) => ({
       },
     })),
 
-  setActiveChat: (chatId) =>
+  setActiveChat: (chatId) => {
+    let shouldEmitRead = false;
     set((state) => {
       if (!chatId) {
         return { activeChatId: null, sendError: null };
       }
+
       const nextUnread = { ...state.unreadCounts };
       if (nextUnread[chatId]) {
         nextUnread[chatId] = 0;
       }
+
+      let nextMessagesByChat = state.messagesByChat;
+      const isOnlineDm =
+        chatId !== 'everyone' &&
+        state.participants.some((p) => p.id === chatId) &&
+        isTabVisible();
+
+      if (isOnlineDm) {
+        const msgs = state.messagesByChat[chatId] || [];
+        const hasUnreadIncoming = msgs.some(
+          (m) => m.fromId === chatId && m.kind !== 'file' && !m.readByMe
+        );
+        if (hasUnreadIncoming) {
+          shouldEmitRead = true;
+          nextMessagesByChat = {
+            ...state.messagesByChat,
+            [chatId]: msgs.map((m) =>
+              m.fromId === chatId && m.kind !== 'file' && !m.readByMe
+                ? { ...m, readByMe: true }
+                : m
+            ),
+          };
+        }
+      }
+
       return {
         activeChatId: chatId,
         unreadCounts: nextUnread,
+        messagesByChat: nextMessagesByChat,
         sendError: null,
       };
-    }),
+    });
+
+    if (shouldEmitRead && socket.connected) {
+      socket.emit('dm:read', { toId: chatId });
+    }
+  },
+
+  markActiveChatRead: () => {
+    const state = get();
+    const chatId = state.activeChatId;
+    if (
+      !chatId ||
+      chatId === 'everyone' ||
+      !state.me ||
+      !socket.connected ||
+      !isTabVisible()
+    ) {
+      return;
+    }
+    const isOnline = state.participants.some((p) => p.id === chatId);
+    if (!isOnline) return;
+
+    const msgs = state.messagesByChat[chatId] || [];
+    const hasUnreadIncoming = msgs.some(
+      (m) => m.fromId === chatId && m.kind !== 'file' && !m.readByMe
+    );
+    if (!hasUnreadIncoming) return;
+
+    set((curr) => ({
+      messagesByChat: {
+        ...curr.messagesByChat,
+        [chatId]: (curr.messagesByChat[chatId] || []).map((m) =>
+          m.fromId === chatId && m.kind !== 'file' && !m.readByMe
+            ? { ...m, readByMe: true }
+            : m
+        ),
+      },
+    }));
+    socket.emit('dm:read', { toId: chatId });
+  },
 
   deleteChat: (chatId) => {
     if (!chatId) return;
@@ -452,25 +525,41 @@ export const useChatStore = create((set, get) => ({
       };
     }),
 
-  handleDmReceive: (message) =>
-    set((state) => {
-      if (!message || !message.id) return state;
-      const myId = state.me?.id;
-      const chatId = message.fromId === myId ? message.toId : message.fromId;
-      if (!chatId) return state;
+  handleDmReceive: (message) => {
+    if (!message || !message.id) return;
+    const myId = get().me?.id;
+    const chatId = message.fromId === myId ? message.toId : message.fromId;
+    if (!chatId) return;
 
+    const isFromOther = message.fromId !== myId;
+    let shouldEmitDelivered = false;
+    let shouldEmitRead = false;
+
+    set((state) => {
       const existing = state.messagesByChat[chatId] || [];
       if (existing.some((m) => m.id === message.id)) {
         return state;
       }
 
-      const isFromOther = message.fromId !== myId;
+      const isActiveAndVisible =
+        isFromOther && state.activeChatId === chatId && isTabVisible();
       const shouldIncrementUnread = isFromOther && state.activeChatId !== chatId;
+
+      if (isFromOther) {
+        shouldEmitDelivered = true;
+        if (isActiveAndVisible) {
+          shouldEmitRead = true;
+        }
+      }
+
+      const storedMessage = isActiveAndVisible
+        ? { ...message, readByMe: true }
+        : message;
 
       return {
         messagesByChat: {
           ...state.messagesByChat,
-          [chatId]: [...existing, message],
+          [chatId]: [...existing, storedMessage],
         },
         unreadCounts: shouldIncrementUnread
           ? {
@@ -479,6 +568,73 @@ export const useChatStore = create((set, get) => ({
             }
           : state.unreadCounts,
         typingByChat: clearTypingForUser(state.typingByChat, chatId, message.fromId),
+      };
+    });
+
+    if (socket.connected) {
+      if (shouldEmitDelivered) {
+        socket.emit('dm:delivered', {
+          toId: message.fromId,
+          messageId: message.id,
+        });
+      }
+      if (shouldEmitRead) {
+        socket.emit('dm:read', { toId: message.fromId });
+      }
+    }
+  },
+
+  handleDmStatus: ({ chatId, messageId, status }) =>
+    set((state) => {
+      if (!chatId || !messageId || !status) return state;
+      const existing = state.messagesByChat[chatId];
+      if (!existing || existing.length === 0) return state;
+
+      let changed = false;
+      const nextMsgs = existing.map((m) => {
+        if (m.id === messageId && m.kind !== 'file') {
+          if (m.status === 'read' && status === 'delivered') {
+            return m;
+          }
+          if (m.status !== status) {
+            changed = true;
+            return { ...m, status };
+          }
+        }
+        return m;
+      });
+
+      if (!changed) return state;
+      return {
+        messagesByChat: {
+          ...state.messagesByChat,
+          [chatId]: nextMsgs,
+        },
+      };
+    }),
+
+  handleDmRead: ({ chatId }) =>
+    set((state) => {
+      if (!chatId) return state;
+      const myId = state.me?.id;
+      const existing = state.messagesByChat[chatId];
+      if (!existing || existing.length === 0) return state;
+
+      let changed = false;
+      const nextMsgs = existing.map((m) => {
+        if (m.fromId === myId && m.kind !== 'file' && m.status !== 'read') {
+          changed = true;
+          return { ...m, status: 'read' };
+        }
+        return m;
+      });
+
+      if (!changed) return state;
+      return {
+        messagesByChat: {
+          ...state.messagesByChat,
+          [chatId]: nextMsgs,
+        },
       };
     }),
 
@@ -557,11 +713,12 @@ export const useChatStore = create((set, get) => ({
     return new Promise((resolve) => {
       socket.emit(eventName, payload, (ack) => {
         if (ack?.ok && ack.message) {
+          const sentMsg = { ...ack.message, status: 'sent' };
           set((curr) => {
             const existing = curr.messagesByChat[chatId] || [];
-            const deduped = existing.some((m) => m.id === ack.message.id)
+            const deduped = existing.some((m) => m.id === sentMsg.id)
               ? existing
-              : [...existing, ack.message];
+              : [...existing, sentMsg];
 
             return {
               messagesByChat: {
@@ -575,7 +732,7 @@ export const useChatStore = create((set, get) => ({
               sendError: null,
             };
           });
-          resolve({ ok: true, message: ack.message });
+          resolve({ ok: true, message: sentMsg });
         } else {
           const errorMsg = ack?.error || 'Message could not be sent.';
           get().setSendError(errorMsg);

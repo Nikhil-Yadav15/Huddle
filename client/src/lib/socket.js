@@ -87,6 +87,14 @@ export function initSocketListeners(useChatStore) {
     useChatStore.getState().handleDmReceive(message);
   });
 
+  socket.on('dm:status', (payload) => {
+    useChatStore.getState().handleDmStatus(payload);
+  });
+
+  socket.on('dm:read', (payload) => {
+    useChatStore.getState().handleDmRead(payload);
+  });
+
   socket.on('group:receive', (message) => {
     useChatStore.getState().handleGroupReceive(message);
   });

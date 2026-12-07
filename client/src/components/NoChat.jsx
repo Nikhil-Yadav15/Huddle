@@ -1,18 +1,24 @@
+import { MessageSquare, Users } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore.js';
 import ZestingMark from './ZestingMark.jsx';
 
 export default function NoChat() {
+  const me = useChatStore((s) => s.me);
   const participants = useChatStore((s) => s.participants);
+  const setActiveChat = useChatStore((s) => s.setActiveChat);
+
   const count = participants.length;
+  const peers = participants.filter((p) => p.id !== me?.id);
+  const showEveryone = count >= 3;
 
   let description =
     'Choose a participant from the sidebar to start a direct conversation.';
   if (count <= 1) {
     description =
       'Waiting for others to join. Open another tab or share the workspace URL to begin chatting.';
-  } else if (count >= 3) {
+  } else if (showEveryone) {
     description =
-      'Select Everyone for group chat or pick a participant for a direct message.';
+      'Jump into Everyone for group chat or pick a participant for a direct message or 10 MB P2P file share.';
   }
 
   return (
@@ -28,8 +34,11 @@ export default function NoChat() {
         }}
       />
 
-      <div className="relative max-w-sm text-center">
-        <div className="inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] p-3 mb-4">
+      <div
+        style={{ boxShadow: 'var(--shadow-card)' }}
+        className="relative w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-elevated)]/95 p-6 sm:p-7 text-center"
+      >
+        <div className="inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 mb-4">
           <ZestingMark size={32} />
         </div>
 
@@ -48,6 +57,38 @@ export default function NoChat() {
           <span className="font-mono tabular-nums">{count}</span>
           <span>{count === 1 ? 'person online' : 'people online'}</span>
         </div>
+
+        {(showEveryone || peers.length > 0) && (
+          <div className="mt-5 pt-4 border-t border-[var(--color-border)] flex flex-wrap items-center justify-center gap-2">
+            {showEveryone && (
+              <button
+                type="button"
+                onClick={() => setActiveChat('everyone')}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] hover:bg-[#065F46] px-3 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer"
+              >
+                <Users size={13} strokeWidth={1.75} />
+                <span>Open Everyone</span>
+              </button>
+            )}
+
+            {peers.slice(0, 3).map((peer) => (
+              <button
+                key={peer.id}
+                type="button"
+                onClick={() => setActiveChat(peer.id)}
+                aria-label={`Chat with ${peer.name}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-bg)] hover:border-[var(--color-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors cursor-pointer"
+              >
+                <MessageSquare
+                  size={13}
+                  strokeWidth={1.75}
+                  className="text-[var(--color-accent)]"
+                />
+                <span className="truncate max-w-[120px]">{peer.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

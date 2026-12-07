@@ -10,10 +10,21 @@ import NoChat from './components/NoChat.jsx';
 export default function App() {
   const me = useChatStore((s) => s.me);
   const activeChatId = useChatStore((s) => s.activeChatId);
+  const markActiveChatRead = useChatStore((s) => s.markActiveChatRead);
 
   useEffect(() => {
     initSocketListeners(useChatStore);
-  }, []);
+
+    const handleVisibilityOrFocus = () => {
+      markActiveChatRead();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [markActiveChatRead]);
 
   return (
     <div className="h-dvh overflow-hidden flex flex-col bg-[var(--color-bg)] text-[var(--color-text-primary)]">

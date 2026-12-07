@@ -436,36 +436,68 @@ export default function ChatWindow() {
       {/* Messages area */}
       <div className="relative flex-1 min-h-0 flex flex-col">
         <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 dot-grid-bg opacity-35"
+        />
+
+        <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-3"
+          className="relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4"
         >
           {messages.length === 0 ? (
             <div className="h-full flex items-center justify-center text-center px-4">
-              <div className="max-w-xs">
-                <p className="text-sm font-medium text-[var(--color-text-body)]">
+              <div className="max-w-xs rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/90 px-5 py-4">
+                <p className="text-sm font-medium text-[var(--color-text-primary)]">
                   No messages yet
                 </p>
-                <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                <p className="mt-1 text-xs text-[var(--color-text-muted)] leading-relaxed">
                   {isDeparted
                     ? `${chatTitle} left the workspace before any messages were sent.`
                     : isGroup
                       ? 'Send a message to everyone currently online.'
-                      : `Start a direct conversation with ${chatTitle}.`}
+                      : `Start a direct conversation or share a 10 MB file with ${chatTitle}.`}
                 </p>
               </div>
             </div>
           ) : (
-            messages.map((msg) => (
-              <MessageBubble
-                key={msg.id}
-                message={msg}
-                chatId={activeChatId}
-                peerName={chatTitle}
-                isOwn={msg.fromId === me?.id}
-                showSenderName={isGroup}
-              />
-            ))
+            messages.map((msg, idx) => {
+              const prev = messages[idx - 1];
+              const next = messages[idx + 1];
+              const isGroupedStart =
+                !prev ||
+                prev.kind === 'file' ||
+                msg.kind === 'file' ||
+                prev.fromId !== msg.fromId ||
+                Math.abs(
+                  new Date(msg.timestamp).getTime() -
+                    new Date(prev.timestamp).getTime()
+                ) >
+                  2 * 60 * 1000;
+              const isGroupedEnd =
+                !next ||
+                next.kind === 'file' ||
+                msg.kind === 'file' ||
+                next.fromId !== msg.fromId ||
+                Math.abs(
+                  new Date(next.timestamp).getTime() -
+                    new Date(msg.timestamp).getTime()
+                ) >
+                  2 * 60 * 1000;
+
+              return (
+                <MessageBubble
+                  key={msg.id}
+                  message={msg}
+                  chatId={activeChatId}
+                  peerName={chatTitle}
+                  isOwn={msg.fromId === me?.id}
+                  showSenderName={isGroup}
+                  isGroupedStart={isGroupedStart}
+                  isGroupedEnd={isGroupedEnd}
+                />
+              );
+            })
           )}
         </div>
 
@@ -474,7 +506,8 @@ export default function ChatWindow() {
             type="button"
             onClick={() => scrollToBottom('smooth')}
             aria-label="Jump to new messages"
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-[#047857] hover:bg-[#065F46] px-3.5 py-1.5 text-xs font-medium text-white border border-[#074B36]/20 transition-colors cursor-pointer"
+            style={{ boxShadow: 'var(--shadow-pill)' }}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#047857] hover:bg-[#065F46] px-3.5 py-1.5 text-xs font-medium text-white border border-[#074B36]/20 transition-colors cursor-pointer"
           >
             <span>New messages</span>
             <ArrowDown size={14} strokeWidth={1.75} />
@@ -548,7 +581,10 @@ export default function ChatWindow() {
             </div>
           )}
 
-          <div className="flex items-end gap-2">
+          <div
+            style={{ boxShadow: 'var(--shadow-composer)' }}
+            className="composer-dock flex items-end gap-1.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-elevated)] p-1.5 focus-within:border-[var(--color-accent)] focus-within:ring-2 focus-within:ring-[var(--color-focus-ring)]/25 transition-colors"
+          >
             {canSendFile && (
               <>
                 <input
@@ -563,7 +599,7 @@ export default function ChatWindow() {
                   onClick={() => fileInputRef.current?.click()}
                   aria-label="Send file (max 10 MB)"
                   title="Send file (max 10 MB)"
-                  className="shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] text-[var(--color-text-body)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+                  className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
                 >
                   <Paperclip size={17} strokeWidth={1.75} />
                 </button>
@@ -584,7 +620,7 @@ export default function ChatWindow() {
                 onKeyDown={handleKeyDown}
                 onBlur={() => stopTypingNow(activeChatId)}
                 placeholder={`Message ${chatTitle}…`}
-                className="block w-full resize-none rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] transition-colors leading-5 max-h-[120px] overflow-hidden"
+                className="block w-full resize-none border-0 bg-transparent px-2.5 py-1.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] leading-5 max-h-[120px] overflow-hidden"
               />
             </div>
 
@@ -593,10 +629,15 @@ export default function ChatWindow() {
               onClick={handleSend}
               disabled={!draft.trim() || isSending}
               aria-label="Send message"
-              className="shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-xl bg-[#047857] text-white hover:bg-[#065F46] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-border-strong)] disabled:border disabled:border-[var(--color-border)] disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[#047857] text-white hover:bg-[#065F46] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-border-strong)] disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
-              <SendHorizontal size={17} strokeWidth={1.75} />
+              <SendHorizontal size={16} strokeWidth={1.75} />
             </button>
+          </div>
+
+          <div className="hidden sm:flex items-center justify-between gap-2 px-1 text-[11px] text-[var(--color-text-muted)]">
+            <span>Enter to send · Shift+Enter for new line</span>
+            {canSendFile && <span>Drop file to send P2P (max 10 MB)</span>}
           </div>
 
           {draft.length > 3500 && (

@@ -357,6 +357,59 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
       sendAck(ack, { ok: true, message });
     });
 
+    socket.on('dm:delivered', (payload) => {
+      if (!rateLimiter.consumeSignal(socket.id)) return;
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const toId = payload?.toId;
+      const target =
+        typeof toId === 'string' &&
+        toId !== 'everyone' &&
+        toId !== sender.id
+          ? participantsById.get(toId)
+          : null;
+      if (!target) return;
+
+      const messageId = sanitizeTransferId(payload?.messageId);
+      if (!messageId) return;
+
+      io.to(target.socketId).emit('dm:status', {
+        chatId: sender.id,
+        messageId,
+        status: 'delivered',
+      });
+      log?.debug('CHAT', 'DM delivered ack', {
+        msgId: messageId.slice(0, 8),
+        by: sender.id,
+        to: target.id,
+      });
+    });
+
+    socket.on('dm:read', (payload) => {
+      if (!rateLimiter.consumeSignal(socket.id)) return;
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const toId = payload?.toId;
+      const target =
+        typeof toId === 'string' &&
+        toId !== 'everyone' &&
+        toId !== sender.id
+          ? participantsById.get(toId)
+          : null;
+      if (!target) return;
+
+      io.to(target.socketId).emit('dm:read', {
+        chatId: sender.id,
+        readAt: new Date().toISOString(),
+      });
+      log?.debug('CHAT', 'DM read receipt', {
+        by: sender.id,
+        to: target.id,
+      });
+    });
+
     socket.on('group:send', (payload, ack) => {
       const sender = getSender(socket.id);
       if (!sender) {
