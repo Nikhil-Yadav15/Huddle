@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { Server } from 'socket.io';
+import { logger } from './logger.js';
 import { createSocketRateLimiter } from './rateLimiter.js';
 import { registerSocketHandlers } from './socketHandlers.js';
 
@@ -32,6 +33,9 @@ function corsOriginValidator(origin, callback) {
   if (allowedOrigins.includes(normalized)) {
     return callback(null, true);
   }
+  logger.warn('WARN', 'Blocked request from disallowed CORS origin', {
+    origin: normalized,
+  });
   return callback(null, false);
 }
 
@@ -59,6 +63,21 @@ const httpRateLimiter = rateLimit({
 
 app.use(httpRateLimiter);
 
+app.use((req, res, next) => {
+  const startNs = process.hrtime.bigint();
+  res.on('finish', () => {
+    const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
+    const isHealth = req.path === '/health';
+    const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : isHealth ? 'debug' : 'info';
+    logger[level]('HTTP', `${req.method} ${req.originalUrl}`, {
+      status: res.statusCode,
+      duration: `${durationMs.toFixed(1)}ms`,
+      ip: req.ip,
+    });
+  });
+  next();
+});
+
 app.get('/health', (_req, res) => {
   res.status(200).json({
     ok: true,
@@ -80,21 +99,26 @@ const io = new Server(httpServer, {
 const socketRateLimiter = createSocketRateLimiter({
   maxClients: MAX_CLIENTS,
   maxSocketsPerIp: MAX_SOCKETS_PER_IP,
+  logger,
 });
 
 io.use(socketRateLimiter.connectionMiddleware);
-registerSocketHandlers(io, socketRateLimiter);
+registerSocketHandlers(io, socketRateLimiter, logger);
 
 httpServer.listen(PORT, () => {
-  console.log(
-    `Zesting server listening on port ${PORT} (allowed origins: ${allowedOrigins.join(', ')})`
-  );
+  logger.info('BOOT', 'Zesting server ready', {
+    port: PORT,
+    origins: allowedOrigins.join(', '),
+    maxClients: MAX_CLIENTS,
+    maxPerIp: MAX_SOCKETS_PER_IP,
+  });
 });
 
 function shutdown(signal) {
-  console.log(`Received ${signal}, shutting down gracefully...`);
+  logger.warn('BOOT', `Received ${signal}, shutting down gracefully...`);
   io.close(() => {
     httpServer.close(() => {
+      logger.info('BOOT', 'Server stopped cleanly');
       process.exit(0);
     });
   });

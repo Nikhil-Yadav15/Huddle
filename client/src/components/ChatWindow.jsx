@@ -16,6 +16,16 @@ import MessageBubble from './MessageBubble.jsx';
 
 const EMPTY_MESSAGES = [];
 const EMPTY_TYPING = {};
+const MAX_COMPOSER_HEIGHT = 120;
+
+function syncTextareaHeight(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  const borderHeight = el.offsetHeight - el.clientHeight;
+  const fullHeight = el.scrollHeight + borderHeight;
+  el.style.height = `${Math.min(fullHeight, MAX_COMPOSER_HEIGHT)}px`;
+  el.style.overflowY = fullHeight > MAX_COMPOSER_HEIGHT ? 'auto' : 'hidden';
+}
 
 export default function ChatWindow() {
   const me = useChatStore((s) => s.me);
@@ -106,11 +116,7 @@ export default function ChatWindow() {
 
     requestAnimationFrame(() => {
       scrollToBottom('auto');
-      if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto';
-        const nextHeight = Math.min(textareaRef.current.scrollHeight, 120);
-        textareaRef.current.style.height = `${nextHeight}px`;
-      }
+      syncTextareaHeight(textareaRef.current);
     });
   }, [activeChatId]);
 
@@ -177,10 +183,7 @@ export default function ChatWindow() {
 
   // Keep textarea height synced with draft
   useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    syncTextareaHeight(textareaRef.current);
   }, [draft]);
 
   const handleScroll = () => {
@@ -484,7 +487,7 @@ export default function ChatWindow() {
                 onKeyDown={handleKeyDown}
                 onBlur={() => stopTypingNow(activeChatId)}
                 placeholder={`Message ${chatTitle}…`}
-                className="block w-full resize-none rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] transition-colors leading-5 max-h-[120px] overflow-y-auto"
+                className="block w-full resize-none rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] transition-colors leading-5 max-h-[120px] overflow-hidden"
               />
             </div>
 

@@ -73,6 +73,7 @@ export function createSocketRateLimiter(options = {}) {
     Number.isFinite(options.maxSocketsPerIp) && options.maxSocketsPerIp > 0
       ? options.maxSocketsPerIp
       : DEFAULT_MAX_SOCKETS_PER_IP;
+  const log = options.logger || null;
 
   /** @type {Map<string, Set<string>>} */
   const socketsByIp = new Map();
@@ -87,13 +88,26 @@ export function createSocketRateLimiter(options = {}) {
    * Socket.IO middleware enforcing global client cap and per-IP socket cap.
    */
   function connectionMiddleware(socket, next) {
+    const ip = getSocketIp(socket);
+
     if (activeSockets.size >= maxClients) {
+      log?.warn('WARN', 'Connection rejected: server capacity reached', {
+        socketId: socket.id,
+        ip,
+        activeSockets: activeSockets.size,
+        maxClients,
+      });
       return next(new Error('Server is at capacity. Please try again later.'));
     }
 
-    const ip = getSocketIp(socket);
     let ipSockets = socketsByIp.get(ip);
     if (ipSockets && ipSockets.size >= maxSocketsPerIp) {
+      log?.warn('WARN', 'Connection rejected: per-IP socket limit reached', {
+        socketId: socket.id,
+        ip,
+        ipConnections: ipSockets.size,
+        maxSocketsPerIp,
+      });
       return next(
         new Error('Too many concurrent connections from this IP address.')
       );
@@ -151,5 +165,6 @@ export function createSocketRateLimiter(options = {}) {
     consumeMessage,
     consumeTyping,
     releaseSocket,
+    getActiveSocketCount: () => activeSockets.size,
   };
 }
