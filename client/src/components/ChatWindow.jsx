@@ -338,23 +338,24 @@ export default function ChatWindow() {
         </div>
       )}
       {/* Chat header */}
-      <header className="shrink-0 px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg)] flex items-center justify-between gap-3">
+      <header className="shrink-0 px-4 py-3.5 border-b border-[var(--color-border)] bg-[var(--color-bg)]/85 backdrop-blur-md flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setActiveChat(null)}
             aria-label="Back to participants"
-            className="md:hidden shrink-0 p-1.5 -ml-1.5 rounded-md text-[var(--color-text-body)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+            className="md:hidden shrink-0 inline-flex items-center gap-1 px-2 py-1 -ml-1 rounded-lg text-xs font-medium text-[var(--color-text-body)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
           >
-            <ArrowLeft size={18} strokeWidth={1.75} />
+            <ArrowLeft size={16} strokeWidth={1.75} />
+            <span>Back</span>
           </button>
 
           {isGroup ? (
-            <span className="shrink-0 flex items-center justify-center h-8 w-8 rounded-lg bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] text-[var(--color-accent)]">
+            <span className="shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] text-[var(--color-accent)]">
               <Users size={16} strokeWidth={1.75} />
             </span>
           ) : (
-            <span className="relative shrink-0 flex items-center justify-center h-8 w-8 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] font-display text-xs font-semibold text-[var(--color-text-body)]">
+            <span className="relative shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] font-display text-xs font-semibold text-[var(--color-text-body)]">
               {chatTitle.charAt(0).toUpperCase()}
               {!isDeparted && (
                 <span
@@ -366,9 +367,16 @@ export default function ChatWindow() {
           )}
 
           <div className="min-w-0">
-            <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[var(--color-text-primary)] truncate">
-              {chatTitle}
-            </h2>
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[var(--color-text-primary)] truncate">
+                {chatTitle}
+              </h2>
+              {!isDeparted && (
+                <span className="hidden sm:inline-flex shrink-0 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
+                  {isGroup ? '3+ Room' : 'P2P Ready'}
+                </span>
+              )}
+            </div>
             <p className="text-xs text-[var(--color-text-muted)] truncate">
               {isGroup ? (
                 <span className="font-mono tabular-nums">
@@ -437,7 +445,13 @@ export default function ChatWindow() {
       <div className="relative flex-1 min-h-0 flex flex-col">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 dot-grid-bg opacity-35"
+          className="pointer-events-none absolute inset-0 dot-grid-bg opacity-45"
+          style={{
+            maskImage:
+              'radial-gradient(ellipse 85% 80% at 50% 50%, #000 35%, transparent 100%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 85% 80% at 50% 50%, #000 35%, transparent 100%)',
+          }}
         />
 
         <div

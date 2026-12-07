@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
+  CheckCheck,
+  FileText,
   MessageSquare,
   Radio,
   Users,
@@ -14,6 +17,7 @@ const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 
 export default function JoinScreen() {
   const [name, setName] = useState('');
+  const [previewTab, setPreviewTab] = useState('everyone');
   const [spotlight, setSpotlight] = useState({ x: 50, y: 50, active: false });
   const [serverHealth, setServerHealth] = useState('checking');
   const cardRef = useRef(null);
@@ -83,7 +87,7 @@ export default function JoinScreen() {
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col bg-[var(--color-bg)] text-[var(--color-text-primary)] overflow-y-auto">
-      {/* Subtle Aceternity-inspired dot-grid with radial mask */}
+      {/* Subtle Aceternity-inspired dot-grid with radial mask + soft emerald hero aura */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 dot-grid-bg"
@@ -92,6 +96,14 @@ export default function JoinScreen() {
             'radial-gradient(ellipse 75% 65% at 50% 45%, #000 25%, transparent 100%)',
           WebkitMaskImage:
             'radial-gradient(ellipse 75% 65% at 50% 45%, #000 25%, transparent 100%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 65% 45% at 32% 22%, rgba(16, 185, 129, 0.08), transparent 72%)',
         }}
       />
 
@@ -182,63 +194,187 @@ export default function JoinScreen() {
               </li>
             </ul>
 
-            {/* Live workspace preview card */}
+            {/* Interactive 3-tab workspace preview card */}
             <div
-              aria-hidden="true"
+              style={{ boxShadow: 'var(--shadow-card)' }}
               className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden"
             >
-              <div className="px-4 py-2.5 bg-[var(--color-elevated)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="flex items-center justify-center h-6 w-6 rounded-md bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] text-[var(--color-accent)]">
-                    <Users size={13} strokeWidth={1.75} />
-                  </span>
-                  <span className="font-display text-xs font-semibold text-[var(--color-text-primary)]">
-                    Everyone
+              <div className="px-3.5 py-2 bg-[var(--color-bg)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5" aria-hidden="true">
+                  <span className="h-2 w-2 rounded-full bg-[var(--color-border-strong)]" />
+                  <span className="h-2 w-2 rounded-full bg-[var(--color-border-strong)]" />
+                  <span className="h-2 w-2 rounded-full bg-[var(--color-border-strong)]" />
+                  <span className="ml-1.5 font-mono text-[10px] text-[var(--color-text-muted)]">
+                    zesting.app
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px] text-[var(--color-text-body)]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-online)]" />
-                    Maya
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px] text-[var(--color-text-body)]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-online)]" />
-                    Sam
-                  </span>
-                  <span className="font-mono tabular-nums text-[11px] text-[var(--color-text-muted)] pl-0.5">
-                    3 online
-                  </span>
+                <div
+                  role="group"
+                  aria-label="Preview modes"
+                  className="inline-flex items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5 text-[11px]"
+                >
+                  {[
+                    { id: 'everyone', label: 'Everyone (3+)' },
+                    { id: 'dm', label: '1-on-1 DM' },
+                    { id: 'file', label: 'P2P File' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPreviewTab(tab.id)}
+                      aria-label={`Preview ${tab.label}`}
+                      aria-pressed={previewTab === tab.id}
+                      className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                        previewTab === tab.id
+                          ? 'bg-[#047857] text-white'
+                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="p-4 dot-grid-bg space-y-2.5">
-                <div className="flex flex-col items-start">
-                  <span className="text-[11px] font-medium text-[var(--color-accent-on-subtle)] mb-0.5 px-0.5">
-                    Maya
-                  </span>
-                  <div className="max-w-[82%] rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
-                    Pushed the updated socket schema—ready for a quick check?
-                  </div>
-                </div>
+              {previewTab === 'everyone' && (
+                <>
+                  <div className="px-4 py-2.5 bg-[var(--color-elevated)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="flex items-center justify-center h-6 w-6 rounded-md bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] text-[var(--color-accent)]">
+                        <Users size={13} strokeWidth={1.75} />
+                      </span>
+                      <span className="font-display text-xs font-semibold text-[var(--color-text-primary)]">
+                        Everyone
+                      </span>
+                    </div>
 
-                <div className="flex flex-col items-end">
-                  <div className="max-w-[82%] rounded-xl border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
-                    On it. Testing the 3-user Everyone room right now.
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px] text-[var(--color-text-body)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-online)]" />
+                        Maya
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px] text-[var(--color-text-body)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-online)]" />
+                        Sam
+                      </span>
+                      <span className="font-mono tabular-nums text-[11px] text-[var(--color-text-muted)] pl-0.5">
+                        3 online
+                      </span>
+                    </div>
                   </div>
-                </div>
 
-                <div className="pt-0.5">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] px-2.5 py-1 text-[11px] text-[var(--color-text-body)]">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-1" />
-                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-2" />
-                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-3" />
+                  <div className="p-4 dot-grid-bg space-y-2.5">
+                    <div className="flex flex-col items-start">
+                      <span className="text-[11px] font-medium text-[var(--color-accent-on-subtle)] mb-0.5 px-0.5">
+                        Maya
+                      </span>
+                      <div className="max-w-[82%] rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
+                        Pushed the updated socket schema—ready for a quick check?
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end">
+                      <div className="max-w-[82%] rounded-xl border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
+                        On it. Testing the 3-user Everyone room right now.
+                      </div>
+                    </div>
+
+                    <div className="pt-0.5">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] px-2.5 py-1 text-[11px] text-[var(--color-text-body)]">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-1" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-2" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-3" />
+                        </span>
+                        <span>Sam is typing</span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {previewTab === 'dm' && (
+                <>
+                  <div className="px-4 py-2.5 bg-[var(--color-elevated)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="relative flex items-center justify-center h-6 w-6 rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] font-display text-[11px] font-semibold text-[var(--color-accent-on-subtle)]">
+                        M
+                        <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-[var(--color-status-online)] ring-1 ring-[var(--color-elevated)]" />
+                      </span>
+                      <span className="font-display text-xs font-semibold text-[var(--color-text-primary)]">
+                        Maya
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                      ID: u-2-9f4a1c02
                     </span>
-                    <span>Sam is typing</span>
                   </div>
-                </div>
-              </div>
+
+                  <div className="p-4 dot-grid-bg space-y-2.5">
+                    <div className="flex flex-col items-start">
+                      <div className="max-w-[82%] rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
+                        Did you get the build link?
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end">
+                      <div className="max-w-[82%] rounded-xl border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
+                        <span>Yep, opening it right now.</span>
+                        <span className="mt-1 flex items-center justify-end gap-1 font-mono text-[10px] text-[var(--color-text-muted)]">
+                          <span>02:41 AM</span>
+                          <CheckCheck
+                            size={12}
+                            strokeWidth={1.9}
+                            className="text-[var(--color-accent)]"
+                          />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {previewTab === 'file' && (
+                <>
+                  <div className="px-4 py-2.5 bg-[var(--color-elevated)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
+                    <span className="font-display text-xs font-semibold text-[var(--color-text-primary)]">
+                      Direct 1-on-1 P2P Transfer
+                    </span>
+                    <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                      Max 10 MB · Zero server storage
+                    </span>
+                  </div>
+
+                  <div className="p-4 dot-grid-bg">
+                    <div className="max-w-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] p-3 space-y-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)]">
+                          <FileText size={16} strokeWidth={1.75} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-medium text-[var(--color-text-primary)] truncate">
+                            release-notes.pdf
+                          </div>
+                          <div className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                            6.4 MB · Direct P2P
+                          </div>
+                        </div>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]">
+                        <div className="h-full w-2/3 rounded-full bg-[#047857] dark:bg-[#10B981]" />
+                      </div>
+                      <div className="flex items-center justify-between font-mono text-[10px] text-[var(--color-text-muted)]">
+                        <span>4.2 MB received · 2.2 MB left (66%)</span>
+                        <span className="inline-flex items-center gap-1 text-[var(--color-accent-on-subtle)]">
+                          <Check size={11} strokeWidth={2} />
+                          Accepted
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -259,10 +395,22 @@ export default function JoinScreen() {
                   : undefined
               }
             >
-              <div className="rounded-[11px] bg-[var(--color-elevated)] p-6 sm:p-7">
-                <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--color-text-primary)]">
-                  Enter workspace
-                </h2>
+              <div
+                style={{ boxShadow: 'var(--shadow-card)' }}
+                className="relative rounded-[11px] bg-[var(--color-elevated)] p-6 sm:p-7 overflow-hidden"
+              >
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-0.5 bg-[#047857] dark:bg-[#10B981]"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--color-text-primary)]">
+                    Enter workspace
+                  </h2>
+                  <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
+                    No sign-up
+                  </span>
+                </div>
                 <p className="mt-1 text-sm text-[var(--color-text-muted)]">
                   Active display names are unique—when someone leaves, their name becomes available again.
                 </p>
@@ -279,24 +427,32 @@ export default function JoinScreen() {
                     >
                       Display name
                     </label>
-                    <input
-                      id="display-name"
-                      name="displayName"
-                      type="text"
-                      autoComplete="nickname"
-                      autoFocus
-                      maxLength={32}
-                      value={name}
-                      disabled={isJoining}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        if (joinError) clearJoinError();
-                      }}
-                      placeholder="e.g. Maya Chen"
-                      aria-invalid={Boolean(joinError)}
-                      aria-describedby={joinError ? 'join-error' : 'join-hint'}
-                      className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-text-muted)]"
-                    />
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 flex items-center justify-center h-10 w-10 rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] font-display text-sm font-semibold text-[var(--color-accent-on-subtle)]"
+                      >
+                        {name.trim().charAt(0).toUpperCase() || '?'}
+                      </span>
+                      <input
+                        id="display-name"
+                        name="displayName"
+                        type="text"
+                        autoComplete="nickname"
+                        autoFocus
+                        maxLength={32}
+                        value={name}
+                        disabled={isJoining}
+                        onChange={(e) => {
+                          setName(e.target.value);
+                          if (joinError) clearJoinError();
+                        }}
+                        placeholder="e.g. Maya Chen"
+                        aria-invalid={Boolean(joinError)}
+                        aria-describedby={joinError ? 'join-error' : 'join-hint'}
+                        className="flex-1 min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-text-muted)]"
+                      />
+                    </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       {joinError ? (
                         <p

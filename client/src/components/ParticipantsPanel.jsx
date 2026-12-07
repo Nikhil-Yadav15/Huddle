@@ -1,9 +1,7 @@
 import { useState } from 'react';
-import { Check, Copy, LogOut, Search, Trash2, Users, X } from 'lucide-react';
+import { Check, Link2, Trash2, Users } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
 import { useChatStore } from '../store/useChatStore.js';
-import ThemeToggle from './ThemeToggle.jsx';
-import ZestingMark from './ZestingMark.jsx';
 
 const AVATAR_TONES = [
   'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0] dark:bg-[#132A22] dark:text-[#6EE7B7] dark:border-[#1F4D3D]',
@@ -26,7 +24,9 @@ function getLastMessagePreview(messages, myId) {
   const last = messages[messages.length - 1];
   const prefix = last.fromId === myId ? 'You: ' : '';
   const body =
-    last.kind === 'file' ? `File: ${last.name}` : last.text.replace(/\s+/g, ' ');
+    last.kind === 'file'
+      ? `File: ${last.name}`
+      : last.text.replace(/\s+/g, ' ');
   return {
     text: `${prefix}${body}`,
     time: last.timestamp
@@ -38,7 +38,7 @@ function getLastMessagePreview(messages, myId) {
   };
 }
 
-export default function ParticipantsPanel() {
+export default function ParticipantsPanel({ searchQuery = '' }) {
   const me = useChatStore((s) => s.me);
   const participants = useChatStore((s) => s.participants);
   const departedPeers = useChatStore((s) => s.departedPeers);
@@ -48,17 +48,15 @@ export default function ParticipantsPanel() {
   const typingByChat = useChatStore((s) => s.typingByChat);
   const setActiveChat = useChatStore((s) => s.setActiveChat);
   const deleteChat = useChatStore((s) => s.deleteChat);
-  const leaveWorkspace = useChatStore((s) => s.leaveWorkspace);
 
-  const [copiedId, setCopiedId] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
-  const handleCopyMyId = async () => {
-    if (!me?.id) return;
-    const ok = await copyTextToClipboard(me.id);
+  const handleCopyInvite = async () => {
+    if (typeof window === 'undefined') return;
+    const ok = await copyTextToClipboard(window.location.href);
     if (!ok) return;
-    setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 1400);
+    setCopiedInvite(true);
+    setTimeout(() => setCopiedInvite(false), 1600);
   };
 
   const showEveryone = participants.length >= 3;
@@ -88,120 +86,16 @@ export default function ParticipantsPanel() {
   const everyoneTypingCount = Object.keys(typingByChat.everyone || {}).length;
   const everyonePreview = getLastMessagePreview(messagesByChat.everyone, me?.id);
 
-  const totalUnreadChats = Object.values(unreadCounts).filter(
-    (count) => count > 0
-  ).length;
-
   return (
     <aside
       aria-label="Participants"
-      className="flex flex-col w-full h-full min-h-0 bg-[var(--color-surface)] border-r border-[var(--color-border)]"
+      className="flex flex-col w-full h-full min-h-0 bg-[var(--color-bg)] border-r border-[var(--color-border)]"
     >
-      {/* Top workspace header */}
-      <div className="shrink-0 px-4 py-3.5 bg-[var(--color-bg)] border-b border-[var(--color-border)] space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <ZestingMark size={26} className="shrink-0" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-display text-base font-semibold tracking-tight text-[var(--color-text-primary)] leading-tight">
-                  Zesting
-                </span>
-                {totalUnreadChats > 0 && (
-                  <span className="font-mono tabular-nums text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#047857] text-white">
-                    {totalUnreadChats} unread
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)] min-w-0">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--color-status-online)] shrink-0"
-                />
-                <span className="truncate font-medium text-[var(--color-text-body)]">
-                  {me?.name}
-                </span>
-                <span className="shrink-0">(You)</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="shrink-0 flex items-center gap-1">
-            <ThemeToggle />
-            <button
-              type="button"
-              onClick={leaveWorkspace}
-              aria-label="Leave workspace"
-              title="Leave workspace"
-              className="p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
-            >
-              <LogOut size={16} strokeWidth={1.75} />
-            </button>
-          </div>
-        </div>
-
-        {me?.id && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5">
-            <span className="font-mono text-[11px] text-[var(--color-text-body)] truncate">
-              ID: {me.id}
-            </span>
-            <button
-              type="button"
-              onClick={handleCopyMyId}
-              aria-label="Copy your user ID"
-              title={copiedId ? 'Copied' : 'Copy your user ID'}
-              className="shrink-0 p-0.5 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
-            >
-              {copiedId ? (
-                <Check
-                  size={13}
-                  strokeWidth={1.75}
-                  className="text-[var(--color-accent)]"
-                />
-              ) : (
-                <Copy size={13} strokeWidth={1.75} />
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* Quick participant search */}
-        <div className="relative">
-          <label htmlFor="participant-search" className="sr-only">
-            Filter participants by name or ID
-          </label>
-          <Search
-            size={14}
-            strokeWidth={1.75}
-            aria-hidden="true"
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
-          />
-          <input
-            id="participant-search"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search people or ID…"
-            className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] pl-8 pr-7 py-1.5 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent)] transition-colors"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
-            >
-              <X size={13} strokeWidth={1.75} />
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Scrollable rooms, online peers & departed chats */}
       <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-5">
         {showEveryone && (!query || 'everyone'.includes(query)) && (
           <section aria-label="Group rooms">
-            <div className="px-2 mb-1.5 flex items-center justify-between">
+            <div className="px-2.5 mb-1.5 flex items-center justify-between">
               <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
                 Rooms
               </h2>
@@ -214,18 +108,25 @@ export default function ParticipantsPanel() {
                 everyoneUnread > 0 ? `, ${everyoneUnread} unread` : ''
               }`}
               aria-current={activeChatId === 'everyone' ? 'page' : undefined}
-              className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+              className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-all active:scale-[0.99] cursor-pointer ${
                 activeChatId === 'everyone'
                   ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border border-[var(--color-accent-border)]'
-                  : 'text-[var(--color-text-primary)] hover:bg-[var(--color-elevated)] border border-transparent'
+                  : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] border border-transparent'
               }`}
             >
+              {activeChatId === 'everyone' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#047857] dark:bg-[#10B981]"
+                />
+              )}
+
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <span
-                  className={`shrink-0 flex items-center justify-center h-9 w-9 rounded-xl ${
+                  className={`shrink-0 flex items-center justify-center h-9 w-9 rounded-full ${
                     activeChatId === 'everyone'
                       ? 'bg-[#047857] text-white'
-                      : 'bg-[var(--color-elevated)] border border-[var(--color-border)] text-[var(--color-text-body)]'
+                      : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-body)]'
                   }`}
                 >
                   <Users size={16} strokeWidth={1.75} />
@@ -273,7 +174,7 @@ export default function ParticipantsPanel() {
         )}
 
         <section aria-label="Direct messages">
-          <div className="px-2 mb-1.5 flex items-center justify-between">
+          <div className="px-2.5 mb-1.5 flex items-center justify-between">
             <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
               People
             </h2>
@@ -283,12 +184,35 @@ export default function ParticipantsPanel() {
           </div>
 
           {filteredPeers.length === 0 ? (
-            <div className="mx-1 rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-elevated)]/60 px-3 py-4 text-center">
+            <div className="mx-1 rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-surface)]/70 px-3.5 py-5 text-center space-y-3">
               <p className="text-xs text-[var(--color-text-muted)]">
                 {query
                   ? 'No matching participants.'
                   : 'No one else is online yet.'}
               </p>
+              {!query && (
+                <button
+                  type="button"
+                  onClick={handleCopyInvite}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-elevated)] hover:border-[var(--color-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors cursor-pointer"
+                >
+                  {copiedInvite ? (
+                    <>
+                      <Check
+                        size={13}
+                        strokeWidth={2}
+                        className="text-[var(--color-accent)]"
+                      />
+                      <span>Invite link copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Link2 size={13} strokeWidth={1.75} />
+                      <span>Copy invite link</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           ) : (
             <ul className="space-y-1">
@@ -314,22 +238,29 @@ export default function ParticipantsPanel() {
                         unread > 0 ? `, ${unread} unread` : ''
                       }`}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+                      className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-all active:scale-[0.99] cursor-pointer ${
                         isActive
                           ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border border-[var(--color-accent-border)]'
-                          : 'text-[var(--color-text-primary)] hover:bg-[var(--color-elevated)] border border-transparent'
+                          : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] border border-transparent'
                       }`}
                     >
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#047857] dark:bg-[#10B981]"
+                        />
+                      )}
+
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <span
-                          className={`relative shrink-0 flex items-center justify-center h-9 w-9 rounded-xl border font-display text-xs font-semibold ${getAvatarTone(
+                          className={`relative shrink-0 flex items-center justify-center h-9 w-9 rounded-full border font-display text-xs font-semibold ${getAvatarTone(
                             peer.id
                           )}`}
                         >
                           {initial}
                           <span
                             aria-hidden="true"
-                            className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[var(--color-status-online)] ring-2 ring-[var(--color-surface)]"
+                            className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[var(--color-status-online)] ring-2 ring-[var(--color-bg)]"
                           />
                         </span>
 
@@ -382,7 +313,7 @@ export default function ParticipantsPanel() {
 
         {filteredDeparted.length > 0 && (
           <section aria-label="Left workspace">
-            <div className="px-2 mb-1.5 flex items-center justify-between">
+            <div className="px-2.5 mb-1.5 flex items-center justify-between">
               <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
                 Left Workspace
               </h2>
@@ -407,7 +338,7 @@ export default function ParticipantsPanel() {
                     className={`flex items-center gap-1 rounded-xl border transition-colors ${
                       isActive
                         ? 'bg-[var(--color-accent-subtle)] border-[var(--color-accent-border)]'
-                        : 'border-transparent hover:bg-[var(--color-elevated)]'
+                        : 'border-transparent hover:bg-[var(--color-surface)]'
                     }`}
                   >
                     <button
@@ -417,14 +348,14 @@ export default function ParticipantsPanel() {
                         unread > 0 ? `, ${unread} unread` : ''
                       }`}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 rounded-l-xl text-left cursor-pointer ${
+                      className={`flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-2.5 rounded-l-xl text-left cursor-pointer ${
                         isActive
                           ? 'text-[var(--color-accent-on-subtle)]'
                           : 'text-[var(--color-text-body)]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <span className="shrink-0 flex items-center justify-center h-9 w-9 rounded-xl bg-[var(--color-elevated)] border border-[var(--color-border)] font-display text-xs font-semibold text-[var(--color-text-muted)]">
+                        <span className="shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] font-display text-xs font-semibold text-[var(--color-text-muted)]">
                           {initial}
                         </span>
 
@@ -451,7 +382,7 @@ export default function ParticipantsPanel() {
                       onClick={() => deleteChat(peer.id)}
                       aria-label={`Delete chat with ${peer.name}`}
                       title={`Delete chat with ${peer.name}`}
-                      className="shrink-0 mr-1.5 p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[#DF2616] dark:hover:text-[#F87171] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+                      className="shrink-0 mr-1.5 p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[#DF2616] dark:hover:text-[#F87171] hover:bg-[var(--color-elevated)] transition-colors cursor-pointer"
                     >
                       <Trash2 size={15} strokeWidth={1.75} />
                     </button>

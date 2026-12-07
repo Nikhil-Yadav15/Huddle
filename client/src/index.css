@@ -20,11 +20,11 @@
   --color-focus-ring: #089B6E;
 
   --color-bg: #FFFFFF;
-  --color-surface: #F7F8F7;
+  --color-surface: #F6F8F7;
   --color-elevated: #FFFFFF;
-  --color-border: #DADDDC;
-  --color-border-strong: #BFC5C3;
-  --color-dot-grid: #DADDDC;
+  --color-border: #D9DFDC;
+  --color-border-strong: #BCC5C1;
+  --color-dot-grid: #D4DBD7;
 
   --color-text-primary: #1E2422;
   --color-text-body: #3D4341;
@@ -50,12 +50,12 @@
   --color-accent-border: #1F4D3D;
   --color-focus-ring: #10B981;
 
-  --color-bg: #111413;
-  --color-surface: #181D1B;
-  --color-elevated: #202724;
-  --color-border: #2E3734;
-  --color-border-strong: #3F4B47;
-  --color-dot-grid: #2E3734;
+  --color-bg: #0E1210;
+  --color-surface: #151A18;
+  --color-elevated: #1D2421;
+  --color-border: #2A332F;
+  --color-border-strong: #3B4742;
+  --color-dot-grid: #27302C;
 
   --color-text-primary: #ECEFEC;
   --color-text-body: #D0D7D3;
@@ -76,6 +76,7 @@
     font-family: var(--font-sans);
     background-color: var(--color-bg);
     color: var(--color-text-primary);
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
   }
 
   h1,
