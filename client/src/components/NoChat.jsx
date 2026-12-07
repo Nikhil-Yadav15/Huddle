@@ -1,6 +1,6 @@
 import { MessageSquare, Users } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore.js';
-import ZestingMark from './ZestingMark.jsx';
+import HuddleMark from './HuddleMark.jsx';
 
 export default function NoChat() {
   const me = useChatStore((s) => s.me);
@@ -39,7 +39,7 @@ export default function NoChat() {
         className="relative w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-elevated)]/95 p-6 sm:p-7 text-center"
       >
         <div className="inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 mb-4">
-          <ZestingMark size={32} />
+          <HuddleMark size={32} />
         </div>
 
         <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--color-text-primary)]">

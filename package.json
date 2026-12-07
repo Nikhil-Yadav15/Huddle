@@ -1,8 +1,8 @@
 {
-  "name": "zesting-web",
+  "name": "huddle",
   "version": "1.0.0",
   "private": true,
-  "description": "Real-time chat web app replicating Zesting in plain JavaScript (React + Vite + Zustand + Express + Socket.IO)",
+  "description": "Real-time chat web app in plain JavaScript (React + Vite + Zustand + Express + Socket.IO)",
   "scripts": {
     "dev": "concurrently -n server,client -c green,cyan \"npm.cmd --prefix server run dev\" \"npm.cmd --prefix client run dev\"",
     "dev:server": "npm.cmd --prefix server run dev",
@@ -15,4 +15,3 @@
     "concurrently": "^9.1.2"
   }
 }
-

@@ -263,7 +263,7 @@ export async function startOutgoingTransfer({
   if (!session) return;
 
   const { pc } = session;
-  const dc = pc.createDataChannel('zesting-file', { ordered: true });
+  const dc = pc.createDataChannel('huddle-file', { ordered: true });
   dc.binaryType = 'arraybuffer';
   dc.bufferedAmountLowThreshold = BUFFER_LOW_THRESHOLD;
   session.dc = dc;
@@ -641,4 +641,3 @@ export async function handleIncomingWebRtcSignal({
     });
   }
 }
-

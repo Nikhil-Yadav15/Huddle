@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore.js';
 import ThemeToggle from './ThemeToggle.jsx';
-import ZestingMark from './ZestingMark.jsx';
+import HuddleMark from './HuddleMark.jsx';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 
@@ -111,9 +111,9 @@ export default function JoinScreen() {
       <header className="relative z-10 shrink-0 border-b border-[var(--color-border)] bg-[var(--color-bg)]/90">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <ZestingMark size={28} />
+            <HuddleMark size={28} />
             <span className="font-display text-lg font-semibold tracking-tight text-[var(--color-text-primary)]">
-              Zesting
+              Huddle
             </span>
           </div>
 
@@ -205,7 +205,7 @@ export default function JoinScreen() {
                   <span className="h-2 w-2 rounded-full bg-[var(--color-border-strong)]" />
                   <span className="h-2 w-2 rounded-full bg-[var(--color-border-strong)]" />
                   <span className="ml-1.5 font-mono text-[10px] text-[var(--color-text-muted)]">
-                    zesting.app
+                    huddle.app
                   </span>
                 </div>
 

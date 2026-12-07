@@ -1,7 +1,7 @@
 {
-  "name": "zesting-server",
+  "name": "huddle-server",
   "version": "1.0.0",
-  "description": "Zesting Web real-time messaging backend",
+  "description": "Huddle real-time messaging backend",
   "type": "module",
   "main": "src/index.js",
   "scripts": {

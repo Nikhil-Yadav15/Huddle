@@ -1,4 +1,4 @@
-# Zesting Web
+# Huddle
 
 A fast, private, real-time chat app that works right in your browser—no sign-up, no passwords, and no permanent message history. Just pick a name and start chatting.
 

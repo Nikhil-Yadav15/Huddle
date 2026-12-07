@@ -17,12 +17,14 @@ import {
   startOutgoingTransfer,
 } from '../lib/webrtcTransfer.js';
 
-const THEME_STORAGE_KEY = 'zesting-theme';
+const THEME_STORAGE_KEY = 'huddle-theme';
 
 function getInitialTheme() {
   if (typeof window === 'undefined') return 'light';
   try {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const saved =
+      window.localStorage.getItem(THEME_STORAGE_KEY) ||
+      window.localStorage.getItem('zesting-theme');
     if (saved === 'light' || saved === 'dark') return saved;
   } catch {
     // Ignore storage access errors

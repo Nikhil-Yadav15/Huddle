@@ -3,7 +3,7 @@ import { Check, Copy, LogOut, Search, X } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
 import { useChatStore } from '../store/useChatStore.js';
 import ThemeToggle from './ThemeToggle.jsx';
-import ZestingMark from './ZestingMark.jsx';
+import HuddleMark from './HuddleMark.jsx';
 
 export default function WorkspaceHeader({ searchQuery, onSearchChange }) {
   const me = useChatStore((s) => s.me);
@@ -75,7 +75,7 @@ export default function WorkspaceHeader({ searchQuery, onSearchChange }) {
         </div>
       </div>
 
-      {/* Right: Pill search + Theme + Leave + subtle Zesting badge */}
+      {/* Right: Pill search + Theme + Leave + subtle Huddle badge */}
       <div className="flex items-center gap-2 w-full md:w-auto justify-end order-3 md:order-none">
         <div className="relative flex-1 md:w-64 lg:w-72">
           <label htmlFor="participant-search" className="sr-only">
@@ -111,10 +111,10 @@ export default function WorkspaceHeader({ searchQuery, onSearchChange }) {
 
       <div className="shrink-0 flex items-center gap-1.5">
         <div
-          title="Zesting Web"
+          title="Huddle"
           className="hidden sm:flex items-center justify-center h-8 w-8 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)]"
         >
-          <ZestingMark size={18} />
+          <HuddleMark size={18} />
         </div>
         <ThemeToggle />
         <button
@@ -130,4 +130,3 @@ export default function WorkspaceHeader({ searchQuery, onSearchChange }) {
     </header>
   );
 }
-

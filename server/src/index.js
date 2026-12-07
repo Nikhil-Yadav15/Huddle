@@ -106,7 +106,7 @@ io.use(socketRateLimiter.connectionMiddleware);
 registerSocketHandlers(io, socketRateLimiter, logger);
 
 httpServer.listen(PORT, () => {
-  logger.info('BOOT', 'Zesting server ready', {
+  logger.info('BOOT', 'Huddle server ready', {
     port: PORT,
     origins: allowedOrigins.join(', '),
     maxClients: MAX_CLIENTS,
