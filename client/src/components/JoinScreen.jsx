@@ -10,10 +10,9 @@ import {
   Users,
 } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore.js';
+import { SERVER_URL } from '../lib/socket.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import HuddleMark from './HuddleMark.jsx';
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 
 export default function JoinScreen() {
   const [name, setName] = useState('');
