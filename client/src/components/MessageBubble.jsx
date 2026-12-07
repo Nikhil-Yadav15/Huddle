@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
+import { useChatStore } from '../store/useChatStore.js';
+import FileMessageCard from './FileMessageCard.jsx';
 
 function formatTime(timestamp) {
   if (!timestamp) return '';
@@ -12,10 +14,19 @@ function formatTime(timestamp) {
   });
 }
 
-export default function MessageBubble({ message, isOwn, showSenderName }) {
+export default function MessageBubble({
+  message,
+  chatId,
+  peerName,
+  isOwn,
+  showSenderName,
+}) {
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef(null);
   const formattedTime = formatTime(message.timestamp);
+
+  const respondToFileOffer = useChatStore((s) => s.respondToFileOffer);
+  const cancelFileTransfer = useChatStore((s) => s.cancelFileTransfer);
 
   useEffect(() => {
     return () => {
@@ -38,6 +49,26 @@ export default function MessageBubble({ message, isOwn, showSenderName }) {
       copyTimerRef.current = null;
     }, 1500);
   };
+
+  if (message.kind === 'file') {
+    return (
+      <div
+        className={`animate-message-enter flex flex-col ${
+          isOwn ? 'items-end' : 'items-start'
+        }`}
+      >
+        <FileMessageCard
+          message={message}
+          isOwn={isOwn}
+          formattedTime={formattedTime}
+          peerName={peerName}
+          onAccept={() => respondToFileOffer(chatId, message.transferId, true)}
+          onDecline={() => respondToFileOffer(chatId, message.transferId, false)}
+          onCancel={() => cancelFileTransfer(chatId, message.transferId)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

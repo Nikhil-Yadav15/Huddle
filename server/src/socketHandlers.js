@@ -4,8 +4,15 @@ const JOINED_ROOM = 'joined';
 const TYPING_TTL_MS = 5000;
 const MAX_NAME_LENGTH = 32;
 const MAX_TEXT_LENGTH = 4000;
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_NAME_LENGTH = 180;
 const RATE_LIMIT_ERROR =
   "You're sending messages too fast. Try again in a moment.";
+const FILE_RATE_LIMIT_ERROR =
+  'Too many file offers at once. Please wait a moment.';
+const MIME_TYPE_REGEX =
+  /^[a-z0-9][a-z0-9!#$&^_.+-]{0,60}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,60}$/;
+const TRANSFER_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 
 /**
  * Strip control characters, collapse internal newlines, trim whitespace,
@@ -41,6 +48,61 @@ function sanitizeText(raw) {
     return null;
   }
   return cleaned;
+}
+
+function sanitizeFileName(raw) {
+  if (typeof raw !== 'string') return null;
+
+  const cleaned = raw
+    .replace(/[/\\]/g, '_')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (
+    cleaned.length < 1 ||
+    cleaned.length > MAX_FILE_NAME_LENGTH ||
+    cleaned === '.' ||
+    cleaned === '..'
+  ) {
+    return null;
+  }
+  return cleaned;
+}
+
+function sanitizeMimeType(raw) {
+  if (typeof raw !== 'string') return 'application/octet-stream';
+  const cleaned = raw.trim().toLowerCase();
+  if (!MIME_TYPE_REGEX.test(cleaned)) {
+    return 'application/octet-stream';
+  }
+  return cleaned;
+}
+
+function sanitizeTransferId(raw) {
+  if (typeof raw !== 'string') return null;
+  return TRANSFER_ID_REGEX.test(raw) ? raw : null;
+}
+
+function isValidWebRtcSignal(signal) {
+  if (!signal || typeof signal !== 'object') return false;
+  if (signal.sdp && typeof signal.sdp === 'object') {
+    const type = signal.sdp.type;
+    const sdp = signal.sdp.sdp;
+    return (
+      (type === 'offer' || type === 'answer') &&
+      typeof sdp === 'string' &&
+      sdp.length > 0
+    );
+  }
+  if ('candidate' in signal) {
+    return (
+      signal.candidate === null ||
+      (typeof signal.candidate === 'object' &&
+        typeof signal.candidate.candidate === 'string')
+    );
+  }
+  return false;
 }
 
 function sendAck(ack, payload) {
@@ -416,6 +478,187 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
         userId: sender.id,
         name: sender.name,
         targetId,
+      });
+    });
+
+    socket.on('file:offer', (payload, ack) => {
+      const sender = getSender(socket.id);
+      if (!sender) {
+        sendAck(ack, {
+          ok: false,
+          error: 'You must join before sending files.',
+        });
+        return;
+      }
+
+      if (!rateLimiter.consumeFileOffer(socket.id)) {
+        log?.warn('WARN', 'File offer rate-limited', {
+          userId: sender.id,
+          name: sender.name,
+          ip: clientIp,
+        });
+        sendAck(ack, { ok: false, error: FILE_RATE_LIMIT_ERROR });
+        return;
+      }
+
+      const toId = payload?.toId;
+      const target =
+        typeof toId === 'string' &&
+        toId !== 'everyone' &&
+        toId !== sender.id
+          ? participantsById.get(toId)
+          : null;
+      if (!target) {
+        sendAck(ack, {
+          ok: false,
+          error: 'Recipient is not currently connected.',
+        });
+        return;
+      }
+
+      const transferId = sanitizeTransferId(payload?.transferId);
+      if (!transferId) {
+        sendAck(ack, { ok: false, error: 'Invalid file transfer ID.' });
+        return;
+      }
+
+      const size = payload?.size;
+      if (!Number.isInteger(size) || size < 1 || size > MAX_FILE_SIZE_BYTES) {
+        log?.warn('WARN', 'File offer rejected: invalid size', {
+          fromId: sender.id,
+          toId: target.id,
+          size,
+        });
+        sendAck(ack, {
+          ok: false,
+          error: 'File size must be between 1 byte and 10 MB.',
+        });
+        return;
+      }
+
+      const name = sanitizeFileName(payload?.name);
+      if (!name) {
+        sendAck(ack, { ok: false, error: 'Invalid file name.' });
+        return;
+      }
+
+      const mimeType = sanitizeMimeType(payload?.mimeType);
+      const offer = {
+        transferId,
+        fromId: sender.id,
+        toId: target.id,
+        fromName: sender.name,
+        name,
+        size,
+        mimeType,
+        timestamp: new Date().toISOString(),
+      };
+
+      io.to(target.socketId).emit('file:offer', offer);
+      log?.info('CHAT', 'P2P file offer relayed', {
+        transferId,
+        from: `${sender.name}(${sender.id})`,
+        to: `${target.name}(${target.id})`,
+        bytes: size,
+      });
+      sendAck(ack, { ok: true, offer });
+    });
+
+    socket.on('file:respond', (payload, ack) => {
+      const sender = getSender(socket.id);
+      if (!sender) {
+        sendAck(ack, { ok: false, error: 'You must join first.' });
+        return;
+      }
+
+      const toId = payload?.toId;
+      const target =
+        typeof toId === 'string' &&
+        toId !== 'everyone' &&
+        toId !== sender.id
+          ? participantsById.get(toId)
+          : null;
+      if (!target) {
+        sendAck(ack, {
+          ok: false,
+          error: 'Sender is no longer connected.',
+        });
+        return;
+      }
+
+      const transferId = sanitizeTransferId(payload?.transferId);
+      if (!transferId) {
+        sendAck(ack, { ok: false, error: 'Invalid file transfer ID.' });
+        return;
+      }
+
+      const accepted = Boolean(payload?.accepted);
+      io.to(target.socketId).emit('file:response', {
+        transferId,
+        fromId: sender.id,
+        accepted,
+      });
+      log?.info('CHAT', accepted ? 'P2P file accepted' : 'P2P file declined', {
+        transferId,
+        by: `${sender.name}(${sender.id})`,
+        to: `${target.name}(${target.id})`,
+      });
+      sendAck(ack, { ok: true });
+    });
+
+    socket.on('file:cancel', (payload) => {
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const toId = payload?.toId;
+      const target =
+        typeof toId === 'string' &&
+        toId !== 'everyone' &&
+        toId !== sender.id
+          ? participantsById.get(toId)
+          : null;
+      if (!target) return;
+
+      const transferId = sanitizeTransferId(payload?.transferId);
+      if (!transferId) return;
+
+      const reason = sanitizeName(payload?.reason) || 'Cancelled';
+      io.to(target.socketId).emit('file:cancelled', {
+        transferId,
+        fromId: sender.id,
+        reason,
+      });
+      log?.info('CHAT', 'P2P file cancelled', {
+        transferId,
+        by: `${sender.name}(${sender.id})`,
+        reason,
+      });
+    });
+
+    socket.on('webrtc:signal', (payload) => {
+      if (!rateLimiter.consumeSignal(socket.id)) return;
+
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const toId = payload?.toId;
+      const target =
+        typeof toId === 'string' &&
+        toId !== 'everyone' &&
+        toId !== sender.id
+          ? participantsById.get(toId)
+          : null;
+      if (!target) return;
+
+      const transferId = sanitizeTransferId(payload?.transferId);
+      if (!transferId) return;
+
+      if (!isValidWebRtcSignal(payload?.signal)) return;
+
+      io.to(target.socketId).emit('webrtc:signal', {
+        transferId,
+        fromId: sender.id,
+        signal: payload.signal,
       });
     });
 

@@ -94,6 +94,28 @@ export function initSocketListeners(useChatStore) {
   socket.on('typing:update', (payload) => {
     useChatStore.getState().handleTypingUpdate(payload);
   });
+
+  socket.on('file:offer', (offer) => {
+    useChatStore.getState().handleFileOffer(offer);
+  });
+
+  socket.on('file:response', (payload) => {
+    useChatStore.getState().handleFileResponse(payload);
+  });
+
+  socket.on('file:cancelled', (payload) => {
+    useChatStore.getState().handleFileCancelled(payload);
+  });
+
+  socket.on('webrtc:signal', (payload) => {
+    useChatStore.getState().handleWebRtcSignal(payload);
+  });
+}
+
+export function emitWebRtcSignal(toId, transferId, signal) {
+  if (socket.connected && toId && transferId && signal) {
+    socket.emit('webrtc:signal', { toId, transferId, signal });
+  }
 }
 
 /**

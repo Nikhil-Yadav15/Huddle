@@ -1,5 +1,21 @@
 import { create } from 'zustand';
-import { connectAndJoin, disconnectSocket, socket } from '../lib/socket.js';
+import {
+  connectAndJoin,
+  disconnectSocket,
+  emitWebRtcSignal,
+  socket,
+} from '../lib/socket.js';
+import {
+  MAX_FILE_SIZE_BYTES,
+  abortAllTransferSessions,
+  abortTransferSession,
+  abortTransfersForChat,
+  handleIncomingWebRtcSignal,
+  prepareIncomingTransfer,
+  registerOutgoingFile,
+  removeOutgoingFile,
+  startOutgoingTransfer,
+} from '../lib/webrtcTransfer.js';
 
 const THEME_STORAGE_KEY = 'zesting-theme';
 
@@ -56,6 +72,71 @@ function clearTypingForUser(typingByChat, chatId, userId) {
     ...typingByChat,
     [chatId]: nextChatTyping,
   };
+}
+
+function revokeChatBlobUrls(messages) {
+  if (!Array.isArray(messages)) return;
+  for (const msg of messages) {
+    if (msg?.kind === 'file' && msg.blobUrl) {
+      try {
+        URL.revokeObjectURL(msg.blobUrl);
+      } catch {
+        // Ignore revoke failures
+      }
+    }
+  }
+}
+
+function generateTransferId() {
+  if (globalThis.crypto?.randomUUID) {
+    return `ft-${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  }
+  return `ft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+const IN_FLIGHT_FILE_STATUSES = new Set([
+  'pending_acceptance',
+  'connecting',
+  'transferring',
+]);
+
+function markDepartedTransfersFailed(messagesByChat, prevParticipants, nextParticipants, myId) {
+  const nextIds = new Set(nextParticipants.map((p) => p.id));
+  let updatedMessagesByChat = messagesByChat;
+  let changed = false;
+
+  for (const prevPeer of prevParticipants) {
+    if (!prevPeer?.id || prevPeer.id === myId || nextIds.has(prevPeer.id)) {
+      continue;
+    }
+
+    abortTransfersForChat(prevPeer.id);
+    const msgs = updatedMessagesByChat[prevPeer.id];
+    if (!msgs || msgs.length === 0) continue;
+
+    let chatChanged = false;
+    const nextMsgs = msgs.map((m) => {
+      if (m?.kind === 'file' && IN_FLIGHT_FILE_STATUSES.has(m.status)) {
+        chatChanged = true;
+        return {
+          ...m,
+          status: 'failed',
+          error: 'Peer left the workspace before transfer finished.',
+        };
+      }
+      return m;
+    });
+
+    if (chatChanged) {
+      if (!changed) {
+        updatedMessagesByChat = { ...updatedMessagesByChat };
+        changed = true;
+      }
+      updatedMessagesByChat[prevPeer.id] = nextMsgs;
+    }
+  }
+
+  return updatedMessagesByChat;
 }
 
 function mergeDepartedPeers({
@@ -162,10 +243,13 @@ export const useChatStore = create((set, get) => ({
       };
     }),
 
-  deleteChat: (chatId) =>
-    set((state) => {
-      if (!chatId) return state;
+  deleteChat: (chatId) => {
+    if (!chatId) return;
+    abortTransfersForChat(chatId);
+    const existingMessages = get().messagesByChat[chatId];
+    revokeChatBlobUrls(existingMessages);
 
+    set((state) => {
       const nextMessages = { ...state.messagesByChat };
       delete nextMessages[chatId];
 
@@ -196,7 +280,8 @@ export const useChatStore = create((set, get) => ({
         activeChatId: closingActive ? null : state.activeChatId,
         sendError: closingActive ? null : state.sendError,
       };
-    }),
+    });
+  },
 
   joinWorkspace: (rawName) => {
     const trimmed = String(rawName ?? '').replace(/[\r\n]+/g, ' ').trim();
@@ -232,6 +317,11 @@ export const useChatStore = create((set, get) => ({
     if (sendErrorTimer) {
       clearTimeout(sendErrorTimer);
       sendErrorTimer = null;
+    }
+    abortAllTransferSessions();
+    const allMessages = Object.values(get().messagesByChat);
+    for (const msgs of allMessages) {
+      revokeChatBlobUrls(msgs);
     }
     disconnectSocket();
     set({
@@ -325,6 +415,13 @@ export const useChatStore = create((set, get) => ({
         myId: state.me?.id,
       });
 
+      const nextMessagesByChat = markDepartedTransfersFailed(
+        state.messagesByChat,
+        state.participants,
+        list,
+        state.me?.id
+      );
+
       let nextActiveChatId = state.activeChatId;
       if (nextActiveChatId === 'everyone' && list.length < 3) {
         nextActiveChatId = null;
@@ -349,6 +446,7 @@ export const useChatStore = create((set, get) => ({
       return {
         participants: list,
         departedPeers: nextDepartedPeers,
+        messagesByChat: nextMessagesByChat,
         activeChatId: nextActiveChatId,
         typingByChat: nextTypingByChat,
       };
@@ -497,5 +595,269 @@ export const useChatStore = create((set, get) => ({
     if (socket.connected && targetId && get().me) {
       socket.emit('typing:stop', { targetId });
     }
+  },
+
+  updateFileTransferMessage: (chatId, transferId, patch) =>
+    set((state) => {
+      const existing = state.messagesByChat[chatId];
+      if (!existing || existing.length === 0) return state;
+
+      let updated = false;
+      const nextMsgs = existing.map((m) => {
+        if (m?.kind === 'file' && m.transferId === transferId) {
+          updated = true;
+          return { ...m, ...patch };
+        }
+        return m;
+      });
+
+      if (!updated) return state;
+      return {
+        messagesByChat: {
+          ...state.messagesByChat,
+          [chatId]: nextMsgs,
+        },
+      };
+    }),
+
+  sendFileOffer: (chatId, file) => {
+    const state = get();
+    if (!state.me || !socket.connected) {
+      const err = 'Reconnecting to server. Cannot send file right now.';
+      state.setSendError(err);
+      return Promise.resolve({ ok: false, error: err });
+    }
+    if (!chatId || chatId === 'everyone' || state.departedPeers[chatId]) {
+      const err = 'Files can only be sent directly to an online 1-on-1 participant.';
+      state.setSendError(err);
+      return Promise.resolve({ ok: false, error: err });
+    }
+    if (!file || file.size <= 0) {
+      const err = 'Cannot send an empty file.';
+      state.setSendError(err);
+      return Promise.resolve({ ok: false, error: err });
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      const err = 'File exceeds the 10 MB peer-to-peer limit.';
+      state.setSendError(err);
+      return Promise.resolve({ ok: false, error: err });
+    }
+
+    const transferId = generateTransferId();
+    registerOutgoingFile(transferId, file);
+
+    return new Promise((resolve) => {
+      socket.emit(
+        'file:offer',
+        {
+          toId: chatId,
+          transferId,
+          name: file.name,
+          size: file.size,
+          mimeType: file.type || 'application/octet-stream',
+        },
+        (ack) => {
+          if (ack?.ok && ack.offer) {
+            const offer = ack.offer;
+            const fileMsg = {
+              id: offer.transferId,
+              transferId: offer.transferId,
+              kind: 'file',
+              fromId: offer.fromId,
+              toId: offer.toId,
+              fromName: offer.fromName,
+              name: offer.name,
+              size: offer.size,
+              mimeType: offer.mimeType,
+              timestamp: offer.timestamp,
+              status: 'pending_acceptance',
+              progress: 0,
+              bytesTransferred: 0,
+              bytesRemaining: offer.size,
+              speedBps: 0,
+            };
+
+            set((curr) => {
+              const existing = curr.messagesByChat[chatId] || [];
+              if (existing.some((m) => m.id === fileMsg.id)) {
+                return { sendError: null };
+              }
+              return {
+                messagesByChat: {
+                  ...curr.messagesByChat,
+                  [chatId]: [...existing, fileMsg],
+                },
+                sendError: null,
+              };
+            });
+            resolve({ ok: true, offer });
+          } else {
+            removeOutgoingFile(transferId);
+            const errorMsg = ack?.error || 'Could not send file offer.';
+            get().setSendError(errorMsg);
+            resolve({ ok: false, error: errorMsg });
+          }
+        }
+      );
+    });
+  },
+
+  handleFileOffer: (offer) =>
+    set((state) => {
+      if (!offer?.transferId || !offer.fromId) return state;
+      const chatId = offer.fromId;
+      const existing = state.messagesByChat[chatId] || [];
+      if (existing.some((m) => m.id === offer.transferId)) {
+        return state;
+      }
+
+      const fileMsg = {
+        id: offer.transferId,
+        transferId: offer.transferId,
+        kind: 'file',
+        fromId: offer.fromId,
+        toId: offer.toId,
+        fromName: offer.fromName,
+        name: offer.name,
+        size: offer.size,
+        mimeType: offer.mimeType,
+        timestamp: offer.timestamp,
+        status: 'pending_acceptance',
+        progress: 0,
+        bytesTransferred: 0,
+        bytesRemaining: offer.size,
+        speedBps: 0,
+      };
+
+      const shouldIncrementUnread = state.activeChatId !== chatId;
+      return {
+        messagesByChat: {
+          ...state.messagesByChat,
+          [chatId]: [...existing, fileMsg],
+        },
+        unreadCounts: shouldIncrementUnread
+          ? {
+              ...state.unreadCounts,
+              [chatId]: (state.unreadCounts[chatId] || 0) + 1,
+            }
+          : state.unreadCounts,
+      };
+    }),
+
+  respondToFileOffer: (chatId, transferId, accepted) => {
+    const state = get();
+    const msgs = state.messagesByChat[chatId] || [];
+    const targetMsg = msgs.find(
+      (m) => m?.kind === 'file' && m.transferId === transferId
+    );
+    if (!targetMsg || targetMsg.status !== 'pending_acceptance') {
+      return;
+    }
+
+    if (!socket.connected) {
+      state.updateFileTransferMessage(chatId, transferId, {
+        status: 'failed',
+        error: 'Disconnected from server.',
+      });
+      return;
+    }
+
+    if (accepted) {
+      state.updateFileTransferMessage(chatId, transferId, {
+        status: 'connecting',
+        error: null,
+      });
+
+      prepareIncomingTransfer({
+        transferId,
+        peerId: chatId,
+        chatId,
+        name: targetMsg.name,
+        size: targetMsg.size,
+        mimeType: targetMsg.mimeType,
+        emitSignal: emitWebRtcSignal,
+        onStatus: (patch) =>
+          get().updateFileTransferMessage(chatId, transferId, patch),
+      });
+
+      socket.emit('file:respond', { toId: chatId, transferId, accepted: true }, (ack) => {
+        if (!ack?.ok) {
+          abortTransferSession(transferId);
+          get().updateFileTransferMessage(chatId, transferId, {
+            status: 'failed',
+            error: ack?.error || 'Sender is no longer available.',
+          });
+        }
+      });
+    } else {
+      state.updateFileTransferMessage(chatId, transferId, {
+        status: 'declined',
+      });
+      socket.emit('file:respond', { toId: chatId, transferId, accepted: false });
+    }
+  },
+
+  handleFileResponse: ({ transferId, fromId, accepted }) => {
+    if (!transferId || !fromId) return;
+    const state = get();
+    const msgs = state.messagesByChat[fromId] || [];
+    const targetMsg = msgs.find(
+      (m) => m?.kind === 'file' && m.transferId === transferId
+    );
+    if (!targetMsg || targetMsg.status !== 'pending_acceptance') return;
+
+    if (!accepted) {
+      removeOutgoingFile(transferId);
+      state.updateFileTransferMessage(fromId, transferId, {
+        status: 'declined',
+      });
+      return;
+    }
+
+    state.updateFileTransferMessage(fromId, transferId, {
+      status: 'connecting',
+      error: null,
+    });
+
+    startOutgoingTransfer({
+      transferId,
+      peerId: fromId,
+      chatId: fromId,
+      emitSignal: emitWebRtcSignal,
+      onStatus: (patch) =>
+        get().updateFileTransferMessage(fromId, transferId, patch),
+    });
+  },
+
+  cancelFileTransfer: (chatId, transferId) => {
+    abortTransferSession(transferId);
+    get().updateFileTransferMessage(chatId, transferId, {
+      status: 'cancelled',
+      error: 'Cancelled',
+    });
+    if (socket.connected && chatId && chatId !== 'everyone') {
+      socket.emit('file:cancel', { toId: chatId, transferId, reason: 'Cancelled' });
+    }
+  },
+
+  handleFileCancelled: ({ transferId, fromId, reason }) => {
+    if (!transferId || !fromId) return;
+    abortTransferSession(transferId);
+    get().updateFileTransferMessage(fromId, transferId, {
+      status: 'cancelled',
+      error: reason || 'Cancelled by peer',
+    });
+  },
+
+  handleWebRtcSignal: ({ transferId, fromId, signal }) => {
+    if (!transferId || !fromId || !signal) return;
+    handleIncomingWebRtcSignal({
+      transferId,
+      peerId: fromId,
+      signal,
+      emitSignal: emitWebRtcSignal,
+      onStatus: (patch) =>
+        get().updateFileTransferMessage(fromId, transferId, patch),
+    });
   },
 }));

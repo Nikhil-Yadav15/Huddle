@@ -5,12 +5,14 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Paperclip,
   SendHorizontal,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
+import { formatBytes } from '../lib/webrtcTransfer.js';
 import { useChatStore } from '../store/useChatStore.js';
 import MessageBubble from './MessageBubble.jsx';
 
@@ -47,16 +49,19 @@ export default function ChatWindow() {
   const deleteChat = useChatStore((s) => s.deleteChat);
   const setDraft = useChatStore((s) => s.setDraft);
   const sendMessage = useChatStore((s) => s.sendMessage);
+  const sendFileOffer = useChatStore((s) => s.sendFileOffer);
   const clearSendError = useChatStore((s) => s.clearSendError);
   const emitTypingStart = useChatStore((s) => s.emitTypingStart);
   const emitTypingStop = useChatStore((s) => s.emitTypingStop);
 
   const [isSending, setIsSending] = useState(false);
   const [copiedChat, setCopiedChat] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [showNewMessagesPill, setShowNewMessagesPill] = useState(false);
 
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
+  const fileInputRef = useRef(null);
   const isNearBottomRef = useRef(true);
   const prevChatIdRef = useRef(null);
   const prevMessageCountRef = useRef(0);
@@ -109,6 +114,7 @@ export default function ChatWindow() {
     isNearBottomRef.current = true;
     setShowNewMessagesPill(false);
     setCopiedChat(false);
+    setIsDragOver(false);
     if (copyChatTimerRef.current) {
       clearTimeout(copyChatTimerRef.current);
       copyChatTimerRef.current = null;
@@ -147,7 +153,11 @@ export default function ChatWindow() {
           : '';
         const sender =
           msg.fromId === me?.id ? `${me?.name || 'You'} (You)` : msg.fromName;
-        return `${time ? `[${time}] ` : ''}${sender}: ${msg.text}`;
+        const body =
+          msg.kind === 'file'
+            ? `[File: ${msg.name} (${formatBytes(msg.size)})]`
+            : msg.text;
+        return `${time ? `[${time}] ` : ''}${sender}: ${body}`;
       })
       .join('\n');
 
@@ -258,11 +268,75 @@ export default function ChatWindow() {
     return `${typingNames.length} people are typing`;
   };
 
+  const canSendFile = !isGroup && !isDeparted;
+
+  const handleFilesSelected = async (fileList) => {
+    if (!canSendFile || !fileList || fileList.length === 0) return;
+    const file = fileList[0];
+    if (file) {
+      await sendFileOffer(activeChatId, file);
+    }
+  };
+
+  const handleFileInputChange = async (e) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      await handleFilesSelected(files);
+    }
+    e.target.value = '';
+  };
+
+  const handleDragOver = (e) => {
+    if (!canSendFile) return;
+    if (e.dataTransfer?.types?.includes('Files')) {
+      e.preventDefault();
+      if (!isDragOver) setIsDragOver(true);
+    }
+  };
+
+  const handleDragLeave = (e) => {
+    if (!canSendFile) return;
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    setIsDragOver(false);
+  };
+
+  const handleDrop = async (e) => {
+    if (!canSendFile) return;
+    e.preventDefault();
+    setIsDragOver(false);
+    if (e.dataTransfer?.files?.length > 0) {
+      await handleFilesSelected(e.dataTransfer.files);
+    }
+  };
+
   return (
     <section
       aria-label={`Chat with ${chatTitle}`}
-      className="flex flex-col flex-1 min-w-0 min-h-0 bg-[var(--color-bg)]"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="relative flex flex-col flex-1 min-w-0 min-h-0 bg-[var(--color-bg)]"
     >
+      {isDragOver && canSendFile && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--color-accent)] bg-[var(--color-accent-subtle)]/90"
+        >
+          <div className="text-center px-4">
+            <Paperclip
+              size={24}
+              strokeWidth={1.75}
+              className="mx-auto mb-2 text-[var(--color-accent)]"
+            />
+            <p className="font-display text-sm font-semibold text-[var(--color-text-primary)]">
+              Drop file to send peer-to-peer
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+              Direct 1-on-1 transfer · Max 10 MB
+            </p>
+          </div>
+        </div>
+      )}
       {/* Chat header */}
       <header className="shrink-0 px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg)] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -386,6 +460,8 @@ export default function ChatWindow() {
               <MessageBubble
                 key={msg.id}
                 message={msg}
+                chatId={activeChatId}
+                peerName={chatTitle}
                 isOwn={msg.fromId === me?.id}
                 showSenderName={isGroup}
               />
@@ -473,6 +549,27 @@ export default function ChatWindow() {
           )}
 
           <div className="flex items-end gap-2">
+            {canSendFile && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={handleFileInputChange}
+                  aria-label="Choose file to send (max 10 MB)"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Send file (max 10 MB)"
+                  title="Send file (max 10 MB)"
+                  className="shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] text-[var(--color-text-body)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+                >
+                  <Paperclip size={17} strokeWidth={1.75} />
+                </button>
+              </>
+            )}
+
             <div className="flex-1 min-w-0">
               <label htmlFor="message-composer" className="sr-only">
                 Message {chatTitle}

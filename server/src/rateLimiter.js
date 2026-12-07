@@ -11,6 +11,12 @@ const MESSAGE_REFILL_PER_SEC = 2.5;
 const TYPING_BUCKET_CAPACITY = 12;
 const TYPING_REFILL_PER_SEC = 5;
 
+const FILE_OFFER_BUCKET_CAPACITY = 10;
+const FILE_OFFER_REFILL_PER_SEC = 1;
+
+const SIGNAL_BUCKET_CAPACITY = 80;
+const SIGNAL_REFILL_PER_SEC = 40;
+
 /**
  * Resolve the client IP from a Socket.IO handshake, respecting trust proxy = 1.
  */
@@ -83,6 +89,10 @@ export function createSocketRateLimiter(options = {}) {
   const messageBuckets = new Map();
   /** @type {Map<string, ReturnType<typeof createTokenBucket>>} */
   const typingBuckets = new Map();
+  /** @type {Map<string, ReturnType<typeof createTokenBucket>>} */
+  const fileOfferBuckets = new Map();
+  /** @type {Map<string, ReturnType<typeof createTokenBucket>>} */
+  const signalBuckets = new Map();
 
   /**
    * Socket.IO middleware enforcing global client cap and per-IP socket cap.
@@ -128,6 +138,14 @@ export function createSocketRateLimiter(options = {}) {
       socket.id,
       createTokenBucket(TYPING_BUCKET_CAPACITY, TYPING_REFILL_PER_SEC)
     );
+    fileOfferBuckets.set(
+      socket.id,
+      createTokenBucket(FILE_OFFER_BUCKET_CAPACITY, FILE_OFFER_REFILL_PER_SEC)
+    );
+    signalBuckets.set(
+      socket.id,
+      createTokenBucket(SIGNAL_BUCKET_CAPACITY, SIGNAL_REFILL_PER_SEC)
+    );
 
     socket.data.clientIp = ip;
     return next();
@@ -145,10 +163,24 @@ export function createSocketRateLimiter(options = {}) {
     return consumeToken(bucket);
   }
 
+  function consumeFileOffer(socketId) {
+    const bucket = fileOfferBuckets.get(socketId);
+    if (!bucket) return false;
+    return consumeToken(bucket);
+  }
+
+  function consumeSignal(socketId) {
+    const bucket = signalBuckets.get(socketId);
+    if (!bucket) return false;
+    return consumeToken(bucket);
+  }
+
   function releaseSocket(socket) {
     activeSockets.delete(socket.id);
     messageBuckets.delete(socket.id);
     typingBuckets.delete(socket.id);
+    fileOfferBuckets.delete(socket.id);
+    signalBuckets.delete(socket.id);
 
     const ip = socket.data?.clientIp || getSocketIp(socket);
     const ipSockets = socketsByIp.get(ip);
@@ -164,6 +196,8 @@ export function createSocketRateLimiter(options = {}) {
     connectionMiddleware,
     consumeMessage,
     consumeTyping,
+    consumeFileOffer,
+    consumeSignal,
     releaseSocket,
     getActiveSocketCount: () => activeSockets.size,
   };
