@@ -521,7 +521,7 @@ export default function ChatWindow() {
             onClick={() => scrollToBottom('smooth')}
             aria-label="Jump to new messages"
             style={{ boxShadow: 'var(--shadow-pill)' }}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#047857] hover:bg-[#065F46] px-3.5 py-1.5 text-xs font-medium text-white border border-[#074B36]/20 transition-colors cursor-pointer"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 rounded-full bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] px-3.5 py-1.5 text-xs font-medium text-white border border-[var(--color-accent-border)] transition-colors cursor-pointer"
           >
             <span>New messages</span>
             <ArrowDown size={14} strokeWidth={1.75} />
@@ -643,7 +643,7 @@ export default function ChatWindow() {
               onClick={handleSend}
               disabled={!draft.trim() || isSending}
               aria-label="Send message"
-              className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[#047857] text-white hover:bg-[#065F46] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-border-strong)] disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[var(--color-accent-solid)] text-white hover:bg-[var(--color-accent-solid-hover)] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-border-strong)] disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <SendHorizontal size={16} strokeWidth={1.75} />
             </button>

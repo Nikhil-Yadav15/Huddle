@@ -44,7 +44,7 @@ export default function WorkspaceHeader({ searchQuery, onSearchChange }) {
               Hi, {me?.name}
             </h1>
             {totalUnreadChats > 0 && (
-              <span className="shrink-0 font-mono tabular-nums text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#047857] text-white">
+              <span className="shrink-0 font-mono tabular-nums text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
                 {totalUnreadChats} unread
               </span>
             )}

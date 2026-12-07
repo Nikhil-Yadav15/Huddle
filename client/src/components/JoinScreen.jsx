@@ -81,8 +81,8 @@ export default function JoinScreen() {
   } else if (connectionStatus === 'connected' || serverHealth === 'online') {
     statusLabel = 'Connected';
     statusClasses =
-      'bg-[#F2FDF9] text-[#074B36] border-[#B7E4D3] dark:bg-[#132A22] dark:text-[#6EE7B7] dark:border-[#1F4D3D]';
-    dotClass = 'bg-[#11924E] dark:bg-[#10B981]';
+      'bg-[#F2FDF9] text-[#074B36] border-[#B7E4D3] dark:bg-[var(--color-accent-subtle)] dark:text-[var(--color-accent-on-subtle)] dark:border-[var(--color-accent-border)]';
+    dotClass = 'bg-[#11924E] dark:bg-[var(--color-status-online)]';
   }
 
   return (
@@ -227,7 +227,7 @@ export default function JoinScreen() {
                       aria-pressed={previewTab === tab.id}
                       className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
                         previewTab === tab.id
-                          ? 'bg-[#047857] text-white'
+                          ? 'bg-[var(--color-accent-solid)] text-white'
                           : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
                       }`}
                     >
@@ -362,7 +362,7 @@ export default function JoinScreen() {
                         </div>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]">
-                        <div className="h-full w-2/3 rounded-full bg-[#047857] dark:bg-[#10B981]" />
+                        <div className="h-full w-2/3 rounded-full bg-[var(--color-accent)]" />
                       </div>
                       <div className="flex items-center justify-between font-mono text-[10px] text-[var(--color-text-muted)]">
                         <span>4.2 MB received · 2.2 MB left (66%)</span>
@@ -401,7 +401,7 @@ export default function JoinScreen() {
               >
                 <div
                   aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-0.5 bg-[#047857] dark:bg-[#10B981]"
+                  className="absolute inset-x-0 top-0 h-0.5 bg-[var(--color-accent)]"
                 />
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--color-text-primary)]">
@@ -487,7 +487,7 @@ export default function JoinScreen() {
                     aria-label={
                       isJoining ? 'Connecting to workspace' : 'Join Workspace'
                     }
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#047857] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#065F46] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent-solid)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-solid-hover)] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <span>{isJoining ? 'Connecting…' : 'Join Workspace'}</span>
                     <ArrowRight size={16} strokeWidth={1.75} />

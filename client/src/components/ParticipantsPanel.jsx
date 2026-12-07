@@ -4,7 +4,7 @@ import { copyTextToClipboard } from '../lib/clipboard.js';
 import { useChatStore } from '../store/useChatStore.js';
 
 const AVATAR_TONES = [
-  'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0] dark:bg-[#132A22] dark:text-[#6EE7B7] dark:border-[#1F4D3D]',
+  'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0] dark:bg-[#1A2C23] dark:text-[#B5E8CC] dark:border-[#315744]',
   'bg-[#F0F9FF] text-[#075985] border-[#BAE6FD] dark:bg-[#132330] dark:text-[#7DD3FC] dark:border-[#1E3B52]',
   'bg-[#FEFCE8] text-[#854D0E] border-[#FDE68A] dark:bg-[#2A2210] dark:text-[#FCD34D] dark:border-[#5C4716]',
   'bg-[#F4F5F4] text-[#3D4341] border-[#DADDDC] dark:bg-[#202724] dark:text-[#D0D7D3] dark:border-[#2E3734]',
@@ -117,7 +117,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
               {activeChatId === 'everyone' && (
                 <span
                   aria-hidden="true"
-                  className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#047857] dark:bg-[#10B981]"
+                  className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[var(--color-accent)]"
                 />
               )}
 
@@ -125,7 +125,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                 <span
                   className={`shrink-0 flex items-center justify-center h-9 w-9 rounded-full ${
                     activeChatId === 'everyone'
-                      ? 'bg-[#047857] text-white'
+                      ? 'bg-[var(--color-accent-solid)] text-white'
                       : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-body)]'
                   }`}
                 >
@@ -164,7 +164,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                     aria-hidden="true"
                     className="h-2 w-2 rounded-full bg-[var(--color-status-online)]"
                   />
-                  <span className="font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[#047857] text-white">
+                  <span className="font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
                     {everyoneUnread > 99 ? '99+' : everyoneUnread}
                   </span>
                 </div>
@@ -247,7 +247,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#047857] dark:bg-[#10B981]"
+                          className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[var(--color-accent)]"
                         />
                       )}
 
@@ -298,7 +298,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                             aria-hidden="true"
                             className="h-2 w-2 rounded-full bg-[var(--color-status-online)]"
                           />
-                          <span className="font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[#047857] text-white">
+                          <span className="font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
                             {unread > 99 ? '99+' : unread}
                           </span>
                         </div>
@@ -371,7 +371,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                       </div>
 
                       {unread > 0 && (
-                        <span className="shrink-0 font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[#047857] text-white">
+                        <span className="shrink-0 font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
                           {unread > 99 ? '99+' : unread}
                         </span>
                       )}

@@ -64,7 +64,7 @@ export default function NoChat() {
               <button
                 type="button"
                 onClick={() => setActiveChat('everyone')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] hover:bg-[#065F46] px-3 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] px-3 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer"
               >
                 <Users size={13} strokeWidth={1.75} />
                 <span>Open Everyone</span>

@@ -123,7 +123,7 @@ export default function FileMessageCard({
               disabled={responding}
               onClick={handleAccept}
               aria-label={`Accept file ${message.name}`}
-              className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#047857] hover:bg-[#065F46] disabled:opacity-60 px-3 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
+              className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] disabled:opacity-60 px-3 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
             >
               <Check size={14} strokeWidth={2} />
               <span>Accept</span>
@@ -163,7 +163,7 @@ export default function FileMessageCard({
       {message.status === 'connecting' && (
         <div className="space-y-2 pt-0.5">
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]">
-            <div className="h-full w-1/3 rounded-full bg-[#047857] dark:bg-[#10B981] animate-pulse" />
+            <div className="h-full w-1/3 rounded-full bg-[var(--color-accent)] animate-pulse" />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-[var(--color-text-muted)]">
@@ -194,7 +194,7 @@ export default function FileMessageCard({
             className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]"
           >
             <div
-              className="h-full rounded-full bg-[#047857] dark:bg-[#10B981] transition-[width] duration-100"
+              className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-100"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -241,7 +241,7 @@ export default function FileMessageCard({
             <a
               href={message.blobUrl}
               download={message.safeName || message.name}
-              className="min-h-10 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#047857] hover:bg-[#065F46] px-3.5 py-2 text-xs font-medium text-white transition-colors"
+              className="min-h-10 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] px-3.5 py-2 text-xs font-medium text-white transition-colors"
             >
               <Download size={14} strokeWidth={1.75} />
               <span>Download</span>
@@ -286,4 +286,3 @@ export default function FileMessageCard({
     </div>
   );
 }
-
