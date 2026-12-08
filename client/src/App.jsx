@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { initSocketListeners } from './lib/socket.js';
 import { useChatStore } from './store/useChatStore.js';
 import ConnectionBanner from './components/ConnectionBanner.jsx';
@@ -8,11 +8,18 @@ import ParticipantsPanel from './components/ParticipantsPanel.jsx';
 import ChatWindow from './components/ChatWindow.jsx';
 import NoChat from './components/NoChat.jsx';
 
+const BASE_DOCUMENT_TITLE = 'Huddle — Messaging Workspace';
+
 export default function App() {
   const me = useChatStore((s) => s.me);
   const activeChatId = useChatStore((s) => s.activeChatId);
+  const unreadCounts = useChatStore((s) => s.unreadCounts);
+  const setActiveChat = useChatStore((s) => s.setActiveChat);
   const markActiveChatRead = useChatStore((s) => s.markActiveChatRead);
+
   const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef(null);
+  const pushedChatHistoryRef = useRef(false);
 
   useEffect(() => {
     initSocketListeners(useChatStore);
@@ -34,6 +41,97 @@ export default function App() {
     }
   }, [me]);
 
+  // Reflect total unread messages in the browser tab title
+  const totalUnreadMessages = Object.values(unreadCounts).reduce(
+    (sum, n) => sum + (Number.isFinite(n) && n > 0 ? n : 0),
+    0
+  );
+
+  useEffect(() => {
+    if (me && totalUnreadMessages > 0) {
+      document.title = `(${totalUnreadMessages}) ${BASE_DOCUMENT_TITLE}`;
+    } else {
+      document.title = BASE_DOCUMENT_TITLE;
+    }
+    return () => {
+      document.title = BASE_DOCUMENT_TITLE;
+    };
+  }, [me, totalUnreadMessages]);
+
+  // Guarded keyboard navigation: '/' focuses search, 'Esc' clears/blurs or closes active chat
+  useEffect(() => {
+    if (!me) return;
+
+    const handleKeyDown = (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+
+      const activeEl = document.activeElement;
+      const tag = activeEl?.tagName;
+      const isEditing =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean(activeEl?.isContentEditable);
+
+      if (
+        e.key === '/' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !isEditing
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (activeEl === searchInputRef.current) {
+          if (searchQuery) {
+            setSearchQuery('');
+          } else {
+            searchInputRef.current?.blur();
+          }
+          return;
+        }
+        if (isEditing) {
+          activeEl?.blur?.();
+          return;
+        }
+        if (activeChatId) {
+          setActiveChat(null);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [me, activeChatId, searchQuery, setActiveChat]);
+
+  // Support mobile/browser navbar Back button to return from an open chat
+  useEffect(() => {
+    const handlePopState = () => {
+      if (useChatStore.getState().activeChatId) {
+        pushedChatHistoryRef.current = false;
+        useChatStore.getState().setActiveChat(null);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (me && activeChatId && !pushedChatHistoryRef.current) {
+      window.history.pushState({ huddleChat: true }, '');
+      pushedChatHistoryRef.current = true;
+    } else if ((!me || !activeChatId) && pushedChatHistoryRef.current) {
+      pushedChatHistoryRef.current = false;
+      if (window.history.state?.huddleChat) {
+        window.history.back();
+      }
+    }
+  }, [me, activeChatId]);
+
   return (
     <div className="h-dvh overflow-hidden flex flex-col bg-[var(--color-surface)] text-[var(--color-text-primary)]">
       {me && <ConnectionBanner />}
@@ -42,15 +140,20 @@ export default function App() {
         <JoinScreen />
       ) : (
         <div className="flex-1 min-h-0 flex flex-col">
-          <WorkspaceHeader
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-          />
+          <div className={activeChatId ? 'hidden md:block' : 'block'}>
+            <WorkspaceHeader
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              searchInputRef={searchInputRef}
+            />
+          </div>
 
-          <div className="flex-1 min-h-0 px-2.5 sm:px-5 pb-2.5 sm:pb-4 flex">
+          <div className="flex-1 min-h-0 p-0 md:px-5 md:pb-4 flex">
             <main
               style={{ boxShadow: 'var(--shadow-card)' }}
-              className="flex-1 min-h-0 flex rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg)] overflow-hidden"
+              className={`flex-1 min-h-0 flex md:rounded-2xl md:border border-[var(--color-border)] bg-[var(--color-bg)] overflow-hidden ${
+                activeChatId ? 'border-0' : 'border-t'
+              }`}
             >
               <div
                 className={

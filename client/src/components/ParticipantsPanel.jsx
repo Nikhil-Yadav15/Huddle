@@ -4,10 +4,10 @@ import { copyTextToClipboard } from '../lib/clipboard.js';
 import { useChatStore } from '../store/useChatStore.js';
 
 const AVATAR_TONES = [
-  'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0] dark:bg-[#1A2C23] dark:text-[#B5E8CC] dark:border-[#315744]',
+  'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border-[var(--color-accent-border)]',
   'bg-[#F0F9FF] text-[#075985] border-[#BAE6FD] dark:bg-[#132330] dark:text-[#7DD3FC] dark:border-[#1E3B52]',
-  'bg-[#FEFCE8] text-[#854D0E] border-[#FDE68A] dark:bg-[#2A2210] dark:text-[#FCD34D] dark:border-[#5C4716]',
-  'bg-[#F4F5F4] text-[#3D4341] border-[#DADDDC] dark:bg-[#202724] dark:text-[#D0D7D3] dark:border-[#2E3734]',
+  'bg-[#FEF9EC] text-[#854D0E] border-[#FDE68A] dark:bg-[#2A2210] dark:text-[#FCD34D] dark:border-[#5C4716]',
+  'bg-[var(--color-surface)] text-[var(--color-text-body)] border-[var(--color-border)] dark:bg-[var(--color-elevated)]',
 ];
 
 function getAvatarTone(id) {
@@ -89,10 +89,21 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
   return (
     <aside
       aria-label="Participants"
-      className="flex flex-col w-full h-full min-h-0 bg-[var(--color-bg)] border-r border-[var(--color-border)]"
+      className="relative flex flex-col w-full h-full min-h-0 bg-[var(--color-bg)] md:border-r border-[var(--color-border)] overflow-hidden"
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 dot-grid-bg opacity-35"
+        style={{
+          maskImage:
+            'radial-gradient(ellipse 90% 85% at 50% 45%, #000 30%, transparent 100%)',
+          WebkitMaskImage:
+            'radial-gradient(ellipse 90% 85% at 50% 45%, #000 30%, transparent 100%)',
+        }}
+      />
+
       {/* Scrollable rooms, online peers & departed chats */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-5">
+      <div className="relative flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-5">
         {showEveryone && (!query || 'everyone'.includes(query)) && (
           <section aria-label="Group rooms">
             <div className="px-2.5 mb-1.5 flex items-center justify-between">
@@ -108,7 +119,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                 everyoneUnread > 0 ? `, ${everyoneUnread} unread` : ''
               }`}
               aria-current={activeChatId === 'everyone' ? 'page' : undefined}
-              className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-all active:scale-[0.99] cursor-pointer ${
+              className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-colors active:scale-[0.99] cursor-pointer ${
                 activeChatId === 'everyone'
                   ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border border-[var(--color-accent-border)]'
                   : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] border border-transparent'
@@ -121,7 +132,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                 />
               )}
 
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <span
                   className={`shrink-0 flex items-center justify-center h-9 w-9 rounded-full ${
                     activeChatId === 'everyone'
@@ -194,6 +205,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                 <button
                   type="button"
                   onClick={handleCopyInvite}
+                  aria-label="Copy invite link"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-elevated)] hover:border-[var(--color-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors cursor-pointer"
                 >
                   {copiedInvite ? (
@@ -238,7 +250,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                         unread > 0 ? `, ${unread} unread` : ''
                       }`}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-all active:scale-[0.99] cursor-pointer ${
+                      className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-colors active:scale-[0.99] cursor-pointer ${
                         isActive
                           ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border border-[var(--color-accent-border)]'
                           : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] border border-transparent'
@@ -251,7 +263,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                         />
                       )}
 
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <span
                           className={`relative shrink-0 flex items-center justify-center h-9 w-9 rounded-full border font-display text-xs font-semibold ${getAvatarTone(
                             peer.id
@@ -354,7 +366,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                           : 'text-[var(--color-text-body)]'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <span className="shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] font-display text-xs font-semibold text-[var(--color-text-muted)]">
                           {initial}
                         </span>

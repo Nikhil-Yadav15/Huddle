@@ -9,46 +9,46 @@
 }
 
 :root {
-  --color-accent: #059669;
-  --color-accent-hover: #08C48A;
-  --color-accent-solid: #047857;
-  --color-accent-solid-hover: #065F46;
+  --color-accent: #00A86B;
+  --color-accent-hover: #00C980;
+  --color-accent-solid: #007D50;
+  --color-accent-solid-hover: #006641;
   --color-on-accent: #FFFFFF;
-  --color-accent-subtle: #F2FDF9;
-  --color-accent-on-subtle: #074B36;
-  --color-accent-border: #B7E4D3;
-  --color-focus-ring: #089B6E;
+  --color-accent-subtle: #E8FCF3;
+  --color-accent-on-subtle: #045C3E;
+  --color-accent-border: #8CE9C4;
+  --color-focus-ring: #00B875;
 
   --color-bg: #FFFFFF;
   --color-surface: #F6F8F7;
   --color-elevated: #FFFFFF;
   --color-border: #D9DFDC;
   --color-border-strong: #BCC5C1;
-  --color-dot-grid: #D4DBD7;
+  --color-dot-grid: #D9DFDC;
 
   --color-text-primary: #1E2422;
   --color-text-body: #3D4341;
   --color-text-muted: #616B68;
 
-  --color-status-online: #11924E;
+  --color-status-online: #00A86B;
   --color-status-warn: #B98713;
   --color-status-error: #DF2616;
 
   --shadow-card: 0 1px 2px rgba(15, 23, 20, 0.04), 0 4px 12px -2px rgba(15, 23, 20, 0.05);
   --shadow-composer: 0 2px 6px rgba(15, 23, 20, 0.04), 0 10px 24px -6px rgba(15, 23, 20, 0.07);
-  --shadow-pill: 0 4px 14px rgba(4, 120, 87, 0.22);
+  --shadow-pill: 0 4px 16px rgba(0, 168, 107, 0.28);
 }
 
 .dark {
-  --color-accent: #00D98A;
-  --color-accent-hover: #52F0AE;
-  --color-accent-solid: #087B58;
-  --color-accent-solid-hover: #066548;
+  --color-accent: #00F09A;
+  --color-accent-hover: #5CFFBD;
+  --color-accent-solid: #007D50;
+  --color-accent-solid-hover: #006641;
   --color-on-accent: #FFFFFF;
-  --color-accent-subtle: #1A2C23;
-  --color-accent-on-subtle: #B5E8CC;
-  --color-accent-border: #315744;
-  --color-focus-ring: #52F0AE;
+  --color-accent-subtle: #0D2D20;
+  --color-accent-on-subtle: #6BFFBE;
+  --color-accent-border: #1C704E;
+  --color-focus-ring: #00F09A;
 
   --color-bg: #121614;
   --color-surface: #191F1B;
@@ -61,7 +61,7 @@
   --color-text-body: #D0D8D2;
   --color-text-muted: #9CA9A1;
 
-  --color-status-online: #4CCB91;
+  --color-status-online: #00E68A;
   --color-status-warn: #E7B45B;
   --color-status-error: #F87171;
 
@@ -91,7 +91,8 @@
     outline-offset: 2px;
   }
 
-  .composer-dock textarea:focus-visible {
+  .composer-dock textarea:focus-visible,
+  .clean-input:focus-visible {
     outline: none;
   }
 

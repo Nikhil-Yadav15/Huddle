@@ -2,21 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  Check,
-  CheckCheck,
-  FileText,
   MessageSquare,
   Radio,
   Users,
 } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore.js';
 import { SERVER_URL } from '../lib/socket.js';
+import InteractivePreviewCard from './InteractivePreviewCard.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import HuddleMark from './HuddleMark.jsx';
 
 export default function JoinScreen() {
   const [name, setName] = useState('');
-  const [previewTab, setPreviewTab] = useState('everyone');
   const [spotlight, setSpotlight] = useState({ x: 50, y: 50, active: false });
   const [serverHealth, setServerHealth] = useState('checking');
   const cardRef = useRef(null);
@@ -135,21 +132,37 @@ export default function JoinScreen() {
       </header>
 
       {/* Main 2-column landing + join view */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* Left column: Feature overview + live workspace preview card */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="space-y-3">
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--color-text-primary)]">
-                Direct and group chat, built for clarity.
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-5 sm:py-8 lg:py-12">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-10 items-center">
+          {/* Hero + Feature overview + Desktop interactive preview */}
+          <div className="lg:col-span-7 space-y-4 sm:space-y-6 contents lg:block">
+            <div className="space-y-2.5 sm:space-y-3 order-1 lg:order-none">
+              <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--color-text-primary)] text-balance leading-[1.15]">
+                Jump in, say hi, and hang out.
               </h1>
-              <p className="text-sm sm:text-base text-[var(--color-text-muted)] max-w-xl leading-relaxed">
-                Pick a display name to message online participants one-on-one or
-                jump into the shared Everyone room once three people are here.
+              <p className="text-sm sm:text-base text-[var(--color-text-muted)] max-w-[38ch] sm:max-w-xl leading-relaxed text-pretty">
+                Grab a nickname to chat privately with a friend, share files, or
+                hang out in the Everyone room once three of you are here.
               </p>
             </div>
 
-            <ul className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Compact feature pills on narrow mobile */}
+            <ul className="flex flex-wrap items-center justify-center gap-2 sm:hidden order-3 lg:order-none">
+              <li className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--color-text-primary)]">
+                <MessageSquare size={12} strokeWidth={1.75} className="text-[var(--color-accent)]" />
+                <span>Private 1-on-1s</span>
+              </li>
+              <li className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--color-text-primary)]">
+                <Users size={12} strokeWidth={1.75} className="text-[var(--color-accent)]" />
+                <span>Everyone at 3+</span>
+              </li>
+              <li className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--color-text-primary)]">
+                <Radio size={12} strokeWidth={1.75} className="text-[var(--color-accent)]" />
+                <span>Live &amp; 10 MB files</span>
+              </li>
+            </ul>
+
+            <ul className="hidden sm:grid sm:grid-cols-3 gap-3 order-3 lg:order-none">
               <li className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5">
                 <MessageSquare
                   size={16}
@@ -157,10 +170,10 @@ export default function JoinScreen() {
                   className="text-[var(--color-accent)] mb-2"
                 />
                 <div className="text-xs font-semibold text-[var(--color-text-primary)]">
-                  1-on-1 DMs
+                  Private 1-on-1s
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                  Focused threads with unread counters.
+                  Chat directly with anyone online, with real read ticks.
                 </p>
               </li>
 
@@ -174,7 +187,7 @@ export default function JoinScreen() {
                   Everyone at 3+
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                  Group room unlocks at three online.
+                  Get three people in and the group room opens right up.
                 </p>
               </li>
 
@@ -185,200 +198,19 @@ export default function JoinScreen() {
                   className="text-[var(--color-accent)] mb-2"
                 />
                 <div className="text-xs font-semibold text-[var(--color-text-primary)]">
-                  Live typing
+                  Live &amp; 10 MB files
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                  Real-time presence and compose states.
+                  See who’s typing and drop files straight to a friend.
                 </p>
               </li>
             </ul>
 
-            {/* Interactive 3-tab workspace preview card */}
-            <div
-              style={{ boxShadow: 'var(--shadow-card)' }}
-              className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden"
-            >
-              <div className="px-3.5 py-2 bg-[var(--color-bg)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5" aria-hidden="true">
-                  <span className="h-2 w-2 rounded-full bg-[var(--color-border-strong)]" />
-                  <span className="h-2 w-2 rounded-full bg-[var(--color-border-strong)]" />
-                  <span className="h-2 w-2 rounded-full bg-[var(--color-border-strong)]" />
-                  <span className="ml-1.5 font-mono text-[10px] text-[var(--color-text-muted)]">
-                    huddle.app
-                  </span>
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Preview modes"
-                  className="inline-flex items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5 text-[11px]"
-                >
-                  {[
-                    { id: 'everyone', label: 'Everyone (3+)' },
-                    { id: 'dm', label: '1-on-1 DM' },
-                    { id: 'file', label: 'P2P File' },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setPreviewTab(tab.id)}
-                      aria-label={`Preview ${tab.label}`}
-                      aria-pressed={previewTab === tab.id}
-                      className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
-                        previewTab === tab.id
-                          ? 'bg-[var(--color-accent-solid)] text-white'
-                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {previewTab === 'everyone' && (
-                <>
-                  <div className="px-4 py-2.5 bg-[var(--color-elevated)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="flex items-center justify-center h-6 w-6 rounded-md bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] text-[var(--color-accent)]">
-                        <Users size={13} strokeWidth={1.75} />
-                      </span>
-                      <span className="font-display text-xs font-semibold text-[var(--color-text-primary)]">
-                        Everyone
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px] text-[var(--color-text-body)]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-online)]" />
-                        Maya
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[11px] text-[var(--color-text-body)]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-status-online)]" />
-                        Sam
-                      </span>
-                      <span className="font-mono tabular-nums text-[11px] text-[var(--color-text-muted)] pl-0.5">
-                        3 online
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="p-4 dot-grid-bg space-y-2.5">
-                    <div className="flex flex-col items-start">
-                      <span className="text-[11px] font-medium text-[var(--color-accent-on-subtle)] mb-0.5 px-0.5">
-                        Maya
-                      </span>
-                      <div className="max-w-[82%] rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
-                        Pushed the updated socket schema—ready for a quick check?
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col items-end">
-                      <div className="max-w-[82%] rounded-xl border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
-                        On it. Testing the 3-user Everyone room right now.
-                      </div>
-                    </div>
-
-                    <div className="pt-0.5">
-                      <div className="inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] px-2.5 py-1 text-[11px] text-[var(--color-text-body)]">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-1" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-2" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] typing-dot-3" />
-                        </span>
-                        <span>Sam is typing</span>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {previewTab === 'dm' && (
-                <>
-                  <div className="px-4 py-2.5 bg-[var(--color-elevated)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="relative flex items-center justify-center h-6 w-6 rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] font-display text-[11px] font-semibold text-[var(--color-accent-on-subtle)]">
-                        M
-                        <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-[var(--color-status-online)] ring-1 ring-[var(--color-elevated)]" />
-                      </span>
-                      <span className="font-display text-xs font-semibold text-[var(--color-text-primary)]">
-                        Maya
-                      </span>
-                    </div>
-                    <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                      ID: u-2-9f4a1c02
-                    </span>
-                  </div>
-
-                  <div className="p-4 dot-grid-bg space-y-2.5">
-                    <div className="flex flex-col items-start">
-                      <div className="max-w-[82%] rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
-                        Did you get the build link?
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col items-end">
-                      <div className="max-w-[82%] rounded-xl border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] px-3 py-2 text-xs text-[var(--color-text-primary)]">
-                        <span>Yep, opening it right now.</span>
-                        <span className="mt-1 flex items-center justify-end gap-1 font-mono text-[10px] text-[var(--color-text-muted)]">
-                          <span>02:41 AM</span>
-                          <CheckCheck
-                            size={12}
-                            strokeWidth={1.9}
-                            className="text-[var(--color-accent)]"
-                          />
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {previewTab === 'file' && (
-                <>
-                  <div className="px-4 py-2.5 bg-[var(--color-elevated)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
-                    <span className="font-display text-xs font-semibold text-[var(--color-text-primary)]">
-                      Direct 1-on-1 P2P Transfer
-                    </span>
-                    <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                      Max 10 MB · Zero server storage
-                    </span>
-                  </div>
-
-                  <div className="p-4 dot-grid-bg">
-                    <div className="max-w-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-elevated)] p-3 space-y-2.5">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)]">
-                          <FileText size={16} strokeWidth={1.75} />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-medium text-[var(--color-text-primary)] truncate">
-                            release-notes.pdf
-                          </div>
-                          <div className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                            6.4 MB · Direct P2P
-                          </div>
-                        </div>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]">
-                        <div className="h-full w-2/3 rounded-full bg-[var(--color-accent)]" />
-                      </div>
-                      <div className="flex items-center justify-between font-mono text-[10px] text-[var(--color-text-muted)]">
-                        <span>4.2 MB received · 2.2 MB left (66%)</span>
-                        <span className="inline-flex items-center gap-1 text-[var(--color-accent-on-subtle)]">
-                          <Check size={11} strokeWidth={2} />
-                          Accepted
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
+            <InteractivePreviewCard />
           </div>
 
-          {/* Right column: Elevated Join card */}
-          <div className="lg:col-span-5">
+          {/* Right column (appears 2nd right below hero on mobile) */}
+          <div className="lg:col-span-5 order-2 lg:order-none">
             <div
               ref={cardRef}
               onPointerMove={handlePointerMove}
@@ -389,8 +221,8 @@ export default function JoinScreen() {
               style={
                 spotlight.active
                   ? {
-                      backgroundImage: `radial-gradient(260px circle at ${spotlight.x}% ${spotlight.y}%, var(--color-accent) 0%, var(--color-border) 72%)`,
-                    }
+                    backgroundImage: `radial-gradient(260px circle at ${spotlight.x}% ${spotlight.y}%, var(--color-accent) 0%, var(--color-border) 72%)`,
+                  }
                   : undefined
               }
             >
@@ -404,14 +236,14 @@ export default function JoinScreen() {
                 />
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--color-text-primary)]">
-                    Enter workspace
+                    Jump into Huddle
                   </h2>
                   <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
                     No sign-up
                   </span>
                 </div>
-                <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-                  Active display names are unique—when someone leaves, their name becomes available again.
+                <p className="mt-1.5 text-sm text-[var(--color-text-muted)] text-pretty leading-relaxed">
+                  Pick any unique nickname to get started.
                 </p>
 
                 <form
@@ -424,7 +256,7 @@ export default function JoinScreen() {
                       htmlFor="display-name"
                       className="block text-xs font-medium uppercase tracking-wider text-[var(--color-text-body)] mb-1.5"
                     >
-                      Display name
+                      Your nickname
                     </label>
                     <div className="flex items-center gap-2.5">
                       <span
@@ -446,10 +278,10 @@ export default function JoinScreen() {
                           setName(e.target.value);
                           if (joinError) clearJoinError();
                         }}
-                        placeholder="e.g. Maya Chen"
+                        placeholder="e.g. Dario Karp"
                         aria-invalid={Boolean(joinError)}
                         aria-describedby={joinError ? 'join-error' : 'join-hint'}
-                        className="flex-1 min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-text-muted)]"
+                        className="clean-input flex-1 min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] focus:ring-2 focus:ring-[var(--color-focus-ring)]/25 disabled:bg-[var(--color-surface)] disabled:text-[var(--color-text-muted)]"
                       />
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -484,18 +316,20 @@ export default function JoinScreen() {
                     type="submit"
                     disabled={isJoining}
                     aria-label={
-                      isJoining ? 'Connecting to workspace' : 'Join Workspace'
+                      isJoining ? 'Joining Huddle' : 'Start Chatting'
                     }
                     className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent-solid)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-solid-hover)] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    <span>{isJoining ? 'Connecting…' : 'Join Workspace'}</span>
+                    <span>{isJoining ? 'Joining…' : 'Start Chatting'}</span>
                     <ArrowRight size={16} strokeWidth={1.75} />
                   </button>
                 </form>
 
-                <p className="mt-4 pt-3.5 border-t border-[var(--color-border)] text-center font-mono text-[11px] text-[var(--color-text-muted)]">
-                  Enter to join · Ephemeral in-memory session
-                </p>
+                <div className="mt-4 pt-3.5 border-t border-[var(--color-border)] flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center font-mono text-[11px] text-[var(--color-text-muted)]">
+                  <span>Press Enter to join</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Nothing is saved after you leave</span>
+                </div>
               </div>
             </div>
           </div>

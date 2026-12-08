@@ -5,7 +5,11 @@ import { useChatStore } from '../store/useChatStore.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import HuddleMark from './HuddleMark.jsx';
 
-export default function WorkspaceHeader({ searchQuery, onSearchChange }) {
+export default function WorkspaceHeader({
+  searchQuery,
+  onSearchChange,
+  searchInputRef,
+}) {
   const me = useChatStore((s) => s.me);
   const unreadCounts = useChatStore((s) => s.unreadCounts);
   const leaveWorkspace = useChatStore((s) => s.leaveWorkspace);
@@ -29,7 +33,7 @@ export default function WorkspaceHeader({ searchQuery, onSearchChange }) {
   return (
     <header className="shrink-0 px-3 sm:px-5 pt-2.5 pb-2.5 flex flex-wrap items-center justify-between gap-2.5">
       {/* Left: Avatar + Hi, <Name> + copyable ID */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-3.5 min-w-0">
         <div className="relative shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] font-display text-sm font-semibold text-[var(--color-accent-on-subtle)]">
           {initial}
           <span
@@ -82,11 +86,12 @@ export default function WorkspaceHeader({ searchQuery, onSearchChange }) {
             Search people or ID
           </label>
           <input
+            ref={searchInputRef}
             id="participant-search"
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search people or ID…"
+            placeholder="Search people or ID… (/)"
             className="w-full rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] pl-4 pr-9 py-1.5 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent)] transition-colors"
           />
           {searchQuery ? (

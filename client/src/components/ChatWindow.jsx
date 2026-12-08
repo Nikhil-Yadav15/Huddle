@@ -15,6 +15,7 @@ import { copyTextToClipboard } from '../lib/clipboard.js';
 import { formatBytes } from '../lib/webrtcTransfer.js';
 import { useChatStore } from '../store/useChatStore.js';
 import MessageBubble from './MessageBubble.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
 
 const EMPTY_MESSAGES = [];
 const EMPTY_TYPING = {};
@@ -57,7 +58,7 @@ export default function ChatWindow() {
   const [isSending, setIsSending] = useState(false);
   const [copiedChat, setCopiedChat] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [showNewMessagesPill, setShowNewMessagesPill] = useState(false);
+  const [newMessagesCount, setNewMessagesCount] = useState(0);
 
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -89,7 +90,7 @@ export default function ChatWindow() {
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior });
     isNearBottomRef.current = true;
-    setShowNewMessagesPill(false);
+    setNewMessagesCount(0);
   };
 
   const stopTypingNow = (targetId) => {
@@ -112,7 +113,7 @@ export default function ChatWindow() {
     prevChatIdRef.current = activeChatId;
     prevMessageCountRef.current = messages.length;
     isNearBottomRef.current = true;
-    setShowNewMessagesPill(false);
+    setNewMessagesCount(0);
     setCopiedChat(false);
     setIsDragOver(false);
     if (copyChatTimerRef.current) {
@@ -181,13 +182,14 @@ export default function ChatWindow() {
 
     if (messages.length <= prevCount) return;
 
+    const addedCount = messages.length - prevCount;
     const latest = messages[messages.length - 1];
     const isOwnLatest = latest?.fromId === me?.id;
 
     if (isOwnLatest || isNearBottomRef.current) {
       requestAnimationFrame(() => scrollToBottom('smooth'));
     } else {
-      setShowNewMessagesPill(true);
+      setNewMessagesCount((curr) => curr + addedCount);
     }
   }, [messages, me?.id]);
 
@@ -203,8 +205,8 @@ export default function ChatWindow() {
       el.scrollHeight - el.scrollTop - el.clientHeight;
     const nearBottom = distanceFromBottom <= 80;
     isNearBottomRef.current = nearBottom;
-    if (nearBottom && showNewMessagesPill) {
-      setShowNewMessagesPill(false);
+    if (nearBottom && newMessagesCount > 0) {
+      setNewMessagesCount(0);
     }
   };
 
@@ -338,16 +340,16 @@ export default function ChatWindow() {
         </div>
       )}
       {/* Chat header */}
-      <header className="shrink-0 px-4 py-3.5 border-b border-[var(--color-border)] bg-[var(--color-bg)]/85 backdrop-blur-md flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-[var(--color-border)] bg-[var(--color-bg)]/85 backdrop-blur-md flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setActiveChat(null)}
             aria-label="Back to participants"
-            className="md:hidden shrink-0 inline-flex items-center gap-1 px-2 py-1 -ml-1 rounded-lg text-xs font-medium text-[var(--color-text-body)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+            title="Back"
+            className="md:hidden shrink-0 p-1.5 -ml-1.5 rounded-lg text-[var(--color-text-body)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
           >
-            <ArrowLeft size={16} strokeWidth={1.75} />
-            <span>Back</span>
+            <ArrowLeft size={18} strokeWidth={1.75} />
           </button>
 
           {isGroup ? (
@@ -371,9 +373,9 @@ export default function ChatWindow() {
               <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[var(--color-text-primary)] truncate">
                 {chatTitle}
               </h2>
-              {!isDeparted && (
+              {isGroup && !isDeparted && (
                 <span className="hidden sm:inline-flex shrink-0 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
-                  {isGroup ? '3+ Room' : 'P2P Ready'}
+                  3+ Room
                 </span>
               )}
             </div>
@@ -401,6 +403,9 @@ export default function ChatWindow() {
         </div>
 
         <div className="shrink-0 flex items-center gap-1.5">
+          <div className="md:hidden">
+            <ThemeToggle />
+          </div>
           {messages.length > 0 && (
             <button
               type="button"
@@ -475,55 +480,84 @@ export default function ChatWindow() {
               </div>
             </div>
           ) : (
-            messages.map((msg, idx) => {
-              const prev = messages[idx - 1];
-              const next = messages[idx + 1];
-              const isGroupedStart =
-                !prev ||
-                prev.kind === 'file' ||
-                msg.kind === 'file' ||
-                prev.fromId !== msg.fromId ||
-                Math.abs(
-                  new Date(msg.timestamp).getTime() -
-                    new Date(prev.timestamp).getTime()
-                ) >
-                  2 * 60 * 1000;
-              const isGroupedEnd =
-                !next ||
-                next.kind === 'file' ||
-                msg.kind === 'file' ||
-                next.fromId !== msg.fromId ||
-                Math.abs(
-                  new Date(next.timestamp).getTime() -
-                    new Date(msg.timestamp).getTime()
-                ) >
-                  2 * 60 * 1000;
+            <>
+              {messages.map((msg, idx) => {
+                const prev = messages[idx - 1];
+                const next = messages[idx + 1];
+                const isGroupedStart =
+                  !prev ||
+                  prev.kind === 'file' ||
+                  msg.kind === 'file' ||
+                  prev.fromId !== msg.fromId ||
+                  Math.abs(
+                    new Date(msg.timestamp).getTime() -
+                      new Date(prev.timestamp).getTime()
+                  ) >
+                    2 * 60 * 1000;
+                const isGroupedEnd =
+                  !next ||
+                  next.kind === 'file' ||
+                  msg.kind === 'file' ||
+                  next.fromId !== msg.fromId ||
+                  Math.abs(
+                    new Date(next.timestamp).getTime() -
+                      new Date(msg.timestamp).getTime()
+                  ) >
+                    2 * 60 * 1000;
 
-              return (
-                <MessageBubble
-                  key={msg.id}
-                  message={msg}
-                  chatId={activeChatId}
-                  peerName={chatTitle}
-                  isOwn={msg.fromId === me?.id}
-                  showSenderName={isGroup}
-                  isGroupedStart={isGroupedStart}
-                  isGroupedEnd={isGroupedEnd}
-                />
-              );
-            })
+                return (
+                  <MessageBubble
+                    key={msg.id}
+                    message={msg}
+                    chatId={activeChatId}
+                    peerName={chatTitle}
+                    isOwn={msg.fromId === me?.id}
+                    showSenderName={isGroup}
+                    isGroupedStart={isGroupedStart}
+                    isGroupedEnd={isGroupedEnd}
+                  />
+                );
+              })}
+
+              {isDeparted && (
+                <div
+                  role="status"
+                  className="my-4 flex items-center justify-center gap-3"
+                >
+                  <span className="h-px flex-1 max-w-16 bg-[var(--color-border)]" />
+                  <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-[11px] font-medium text-[var(--color-text-muted)]">
+                    {chatTitle} left the workspace
+                    {departedPeer?.leftAt
+                      ? ` · ${new Date(departedPeer.leftAt).toLocaleTimeString(
+                          [],
+                          {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }
+                        )}`
+                      : ''}
+                  </span>
+                  <span className="h-px flex-1 max-w-16 bg-[var(--color-border)]" />
+                </div>
+              )}
+            </>
           )}
         </div>
 
-        {showNewMessagesPill && (
+        {newMessagesCount > 0 && (
           <button
             type="button"
             onClick={() => scrollToBottom('smooth')}
-            aria-label="Jump to new messages"
+            aria-label={`Jump to ${newMessagesCount} new ${
+              newMessagesCount === 1 ? 'message' : 'messages'
+            }`}
             style={{ boxShadow: 'var(--shadow-pill)' }}
             className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 rounded-full bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] px-3.5 py-1.5 text-xs font-medium text-white border border-[var(--color-accent-border)] transition-colors cursor-pointer"
           >
-            <span>New messages</span>
+            <span>
+              {newMessagesCount} new{' '}
+              {newMessagesCount === 1 ? 'message' : 'messages'}
+            </span>
             <ArrowDown size={14} strokeWidth={1.75} />
           </button>
         )}
@@ -651,7 +685,6 @@ export default function ChatWindow() {
 
           <div className="hidden sm:flex items-center justify-between gap-2 px-1 text-[11px] text-[var(--color-text-muted)]">
             <span>Enter to send · Shift+Enter for new line</span>
-            {canSendFile && <span>Drop file to send P2P (max 10 MB)</span>}
           </div>
 
           {draft.length > 3500 && (
