@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { initSocketListeners } from './lib/socket.js';
 import { useChatStore } from './store/useChatStore.js';
 import ConnectionBanner from './components/ConnectionBanner.jsx';
@@ -134,6 +135,7 @@ export default function App() {
 
   return (
     <div className="h-dvh overflow-hidden flex flex-col bg-[var(--color-surface)] text-[var(--color-text-primary)]">
+      <Analytics />
       {me && <ConnectionBanner />}
 
       {!me ? (
