@@ -251,18 +251,28 @@ export function createCallSession({
 
   pc.ontrack = (event) => {
     if (session.closed) return;
-    if (event.streams && event.streams[0]) {
-      for (const track of event.streams[0].getTracks()) {
-        if (!remoteStream.getTracks().some((t) => t.id === track.id)) {
-          remoteStream.addTrack(track);
-        }
-      }
-    } else if (event.track) {
-      if (!remoteStream.getTracks().some((t) => t.id === event.track.id)) {
-        remoteStream.addTrack(event.track);
+    const existing = remoteStream.getTracks();
+    const incomingTracks =
+      event.streams && event.streams[0]
+        ? event.streams[0].getTracks()
+        : event.track
+          ? [event.track]
+          : [];
+
+    let changed = false;
+    for (const track of incomingTracks) {
+      if (!existing.some((t) => t.id === track.id)) {
+        remoteStream.addTrack(track);
+        changed = true;
       }
     }
-    onRemoteStream?.(remoteStream);
+
+    // Clone MediaStream reference so browsers re-bind srcObject and immediately
+    // decode newly added video tracks (Safari / mobile Chrome quirk).
+    if (changed) {
+      session.remoteStream = new MediaStream(remoteStream.getTracks());
+    }
+    onRemoteStream?.(session.remoteStream);
   };
 
   pc.onicecandidate = (event) => {

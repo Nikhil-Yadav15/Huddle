@@ -50,6 +50,11 @@ export default function CallOverlay() {
     Boolean(activeCall) &&
     !(activeCall.direction === 'incoming' && activeCall.status === 'ringing');
 
+  // Reset view swap whenever a new call begins
+  useEffect(() => {
+    setSwappedView(false);
+  }, [activeCall?.callId]);
+
   // Call duration timer
   useEffect(() => {
     if (!activeCall?.connectedAt) {
@@ -64,45 +69,49 @@ export default function CallOverlay() {
     return () => clearInterval(id);
   }, [activeCall?.connectedAt]);
 
+  // Helper that binds a MediaStream and immediately triggers muted/inline play
+  const bindVideoEl = (el, stream) => {
+    if (!el) return;
+    el.muted = true; // Audio is always played through dedicated <audio> below
+    if (el.srcObject !== (stream || null)) {
+      el.srcObject = stream || null;
+    }
+    if (stream) {
+      const p = el.play?.();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+    }
+  };
+
   // Keep remote <audio> always bound so audio plays even when minimized or video hidden
   useEffect(() => {
     if (!isVisible) return;
     const remoteStream = getRemoteStream();
-    if (remoteAudioRef.current && remoteStream) {
-      if (remoteAudioRef.current.srcObject !== remoteStream) {
-        remoteAudioRef.current.srcObject = remoteStream;
+    const audioEl = remoteAudioRef.current;
+    if (audioEl && remoteStream) {
+      if (audioEl.srcObject !== remoteStream) {
+        audioEl.srcObject = remoteStream;
       }
-      remoteAudioRef.current.play?.().catch(() => {});
+      audioEl.play?.().catch(() => {});
     }
   }, [isVisible, activeCall?.mediaVersion, activeCall?.status]);
 
-  // Bind local & remote <video> elements cleanly
+  // Bind local & remote <video> elements cleanly (always muted to satisfy mobile autoplay)
   useEffect(() => {
     if (!isVisible || activeCall?.isMinimized) return;
 
     const localStream = getLocalStream();
     const remoteStream = getRemoteStream();
-    const mainEl = remoteVideoRef.current;
-    const pipEl = localVideoRef.current;
-
     const mainStream = swappedView ? localStream : remoteStream;
     const pipStream = swappedView ? remoteStream : localStream;
 
-    if (mainEl) {
-      if (mainEl.srcObject !== mainStream) {
-        mainEl.srcObject = mainStream || null;
-      }
-      if (mainStream) mainEl.play?.().catch(() => {});
-    }
-    if (pipEl) {
-      if (pipEl.srcObject !== pipStream) {
-        pipEl.srcObject = pipStream || null;
-      }
-      if (pipStream) pipEl.play?.().catch(() => {});
-    }
+    bindVideoEl(remoteVideoRef.current, mainStream);
+    bindVideoEl(localVideoRef.current, pipStream);
   }, [
     isVisible,
     activeCall?.isMinimized,
+    activeCall?.status,
     activeCall?.mediaVersion,
     activeCall?.localCam,
     activeCall?.remoteCam,
@@ -261,10 +270,17 @@ export default function CallOverlay() {
             {/* Remote / Main Video */}
             {anyVideo && (swappedView ? showLocalVideo : showRemoteVideo) ? (
               <video
-                ref={remoteVideoRef}
+                key={swappedView ? 'main-local' : 'main-remote'}
+                ref={(el) => {
+                  remoteVideoRef.current = el;
+                  bindVideoEl(
+                    el,
+                    swappedView ? getLocalStream() : getRemoteStream()
+                  );
+                }}
                 autoPlay
                 playsInline
-                muted={swappedView}
+                muted
                 className={`h-full w-full md:max-w-5xl md:rounded-2xl md:border md:border-white/10 bg-black/60 object-cover md:object-contain ${
                   mirrorMain ? 'scale-x-[-1]' : ''
                 }`}
@@ -319,10 +335,17 @@ export default function CallOverlay() {
                 className="absolute top-3 right-3 md:bottom-6 md:top-auto md:right-8 z-20 overflow-hidden rounded-2xl border border-white/25 bg-black/70 shadow-2xl w-24 h-36 sm:w-32 sm:h-44 md:w-44 md:h-28 cursor-pointer active:scale-95 transition-transform"
               >
                 <video
-                  ref={localVideoRef}
+                  key={swappedView ? 'pip-remote' : 'pip-local'}
+                  ref={(el) => {
+                    localVideoRef.current = el;
+                    bindVideoEl(
+                      el,
+                      swappedView ? getRemoteStream() : getLocalStream()
+                    );
+                  }}
                   autoPlay
                   playsInline
-                  muted={!swappedView}
+                  muted
                   className={`h-full w-full object-cover ${mirrorPip ? 'scale-x-[-1]' : ''}`}
                 />
               </button>
