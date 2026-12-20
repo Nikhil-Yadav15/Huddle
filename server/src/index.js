@@ -8,6 +8,7 @@ import { Server } from 'socket.io';
 import { logger } from './logger.js';
 import { createSocketRateLimiter } from './rateLimiter.js';
 import { registerSocketHandlers } from './socketHandlers.js';
+import { fetchLinkPreview } from './linkPreview.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const MAX_CLIENTS = Number(process.env.MAX_CLIENTS) || 500;
@@ -63,6 +64,17 @@ const httpRateLimiter = rateLimit({
 
 app.use(httpRateLimiter);
 
+const linkPreviewRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    ok: false,
+    error: 'Too many link preview requests, please try again later.',
+  },
+});
+
 app.use((req, res, next) => {
   const startNs = process.hrtime.bigint();
   res.on('finish', () => {
@@ -103,6 +115,29 @@ app.get('/health', (_req, res) => {
     status: 'healthy',
     uptime: process.uptime(),
     onlineCount: socketHandlers.getOnlineCount(),
+  });
+});
+
+app.get('/api/link-preview', linkPreviewRateLimiter, async (req, res) => {
+  const rawUrl = req.query.url;
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Query parameter "url" must be a non-empty string.',
+    });
+  }
+
+  const result = await fetchLinkPreview(rawUrl);
+  if (!result.ok) {
+    return res.status(result.status || 502).json({
+      ok: false,
+      error: result.error || 'Failed to fetch link preview.',
+    });
+  }
+
+  return res.status(200).json({
+    ok: true,
+    preview: result.preview,
   });
 });
 

@@ -12,7 +12,7 @@ import { generateRandomNickname } from '../lib/formatters.js';
 import { getSavedNickname, useChatStore } from '../store/useChatStore.js';
 import { SERVER_URL } from '../lib/socket.js';
 import InteractivePreviewCard from './InteractivePreviewCard.jsx';
-import ThemeToggle from './ThemeToggle.jsx';
+import AppearanceMenu from './AppearanceMenu.jsx';
 import HuddleMark from './HuddleMark.jsx';
 
 export default function JoinScreen() {
@@ -121,7 +121,7 @@ export default function JoinScreen() {
       />
 
       {/* Top header */}
-      <header className="relative z-10 shrink-0 pt-[env(safe-area-inset-top)] border-b border-[var(--color-border)] bg-[var(--color-bg)]/90">
+      <header className="relative z-30 shrink-0 pt-[env(safe-area-inset-top)] border-b border-[var(--color-border)] bg-[var(--color-bg)]/90">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <HuddleMark size={28} />
@@ -154,7 +154,7 @@ export default function JoinScreen() {
               )}
             </div>
 
-            <ThemeToggle />
+            <AppearanceMenu />
           </div>
         </div>
       </header>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCheck,
@@ -18,6 +18,7 @@ import {
 } from '../lib/formatters.js';
 import { useChatStore } from '../store/useChatStore.js';
 import FileMessageCard from './FileMessageCard.jsx';
+import LinkPreviewCard from './LinkPreviewCard.jsx';
 
 const SWIPE_REPLY_THRESHOLD = 56;
 const SWIPE_MAX_OFFSET = 76;
@@ -227,6 +228,23 @@ export default function MessageBubble({
   const toggleReaction = useChatStore((s) => s.toggleReaction);
 
   const formattedTime = formatTime(message.timestamp);
+
+  const firstLinkUrl = useMemo(() => {
+    if (message.deleted || message.kind === 'file' || message.kind === 'system') {
+      return null;
+    }
+    if (typeof message.text !== 'string' || !message.text.includes('http')) {
+      return null;
+    }
+    const blocks = parseMessageBlocks(message.text);
+    for (const block of blocks) {
+      if (block.type !== 'text') continue;
+      const tokens = tokenizeInline(block.content);
+      const linkToken = tokens.find((t) => t.type === 'link');
+      if (linkToken?.value) return linkToken.value;
+    }
+    return null;
+  }, [message.deleted, message.kind, message.text]);
 
   useEffect(() => {
     return () => {
@@ -948,6 +966,16 @@ export default function MessageBubble({
           {actionToolbar}
         </div>
       </div>
+
+      {firstLinkUrl && (
+        <div
+          className={`mt-1.5 max-w-[min(82dvw,22rem)] sm:max-w-sm w-full ${
+            showSenderName && !isOwn ? 'pl-9' : ''
+          }`}
+        >
+          <LinkPreviewCard url={firstLinkUrl} />
+        </div>
+      )}
 
       {reactionsRow && (
         <div className={showSenderName && !isOwn ? 'pl-9' : ''}>{reactionsRow}</div>

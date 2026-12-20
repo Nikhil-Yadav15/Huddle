@@ -9,6 +9,7 @@ import {
   FileText,
   Image as ImageIcon,
   Maximize2,
+  Mic,
   X,
 } from 'lucide-react';
 import { formatEta } from '../lib/formatters.js';
@@ -16,9 +17,17 @@ import {
   SAFE_IMAGE_MIME_TYPES,
   formatBytes,
   formatSpeed,
+  isSafeAudioMimeType,
 } from '../lib/webrtcTransfer.js';
+import VoiceMessagePlayer from './VoiceMessagePlayer.jsx';
 
 function pickFileMeta(mimeType) {
+  if (isSafeAudioMimeType(mimeType)) {
+    return {
+      Icon: Mic,
+      tone: 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border-[var(--color-accent-border)]',
+    };
+  }
   if (SAFE_IMAGE_MIME_TYPES.has(mimeType) || mimeType?.startsWith('image/')) {
     return {
       Icon: ImageIcon,
@@ -83,7 +92,69 @@ export default function FileMessageCard({
       ? message.previewUrl
       : null;
 
+  const isAudio = isSafeAudioMimeType(message.mimeType);
+  const audioSrc = isAudio
+    ? !isOwn
+      ? message.status === 'completed'
+        ? message.blobUrl
+        : null
+      : message.previewUrl
+    : null;
+
   const canPreviewImage = Boolean(previewSrc);
+
+  // Completed / own voice note renders the sleek inline audio player
+  if (isAudio && audioSrc && (isOwn || message.status === 'completed')) {
+    return (
+      <div
+        style={{ boxShadow: 'var(--shadow-card)' }}
+        className={`min-w-0 w-full max-w-[min(82dvw,22rem)] sm:max-w-[24rem] rounded-2xl px-3 py-2.5 border space-y-2 ${
+          isOwn
+            ? 'bg-[var(--color-accent-subtle)] border-[var(--color-accent-border)] text-[var(--color-text-primary)]'
+            : 'bg-[var(--color-elevated)] border-[var(--color-border)] text-[var(--color-text-primary)]'
+        }`}
+      >
+        <VoiceMessagePlayer
+          src={audioSrc}
+          name={message.safeName || message.name}
+          size={totalSize}
+          timestamp={message.timestamp}
+          isOwn={isOwn}
+          verified={Boolean(message.verified)}
+          downloadable={!isOwn && Boolean(message.blobUrl)}
+        />
+        {isOwn && message.status !== 'completed' && (
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)] pt-0.5">
+            <span>
+              {message.status === 'pending_acceptance'
+                ? `Waiting for ${peerName || 'recipient'} to accept…`
+                : message.status === 'connecting'
+                  ? 'Connecting peer-to-peer…'
+                  : message.status === 'transferring'
+                    ? `Sending voice note… ${progress}%`
+                    : message.status === 'declined'
+                      ? `${peerName || 'Recipient'} declined this voice note.`
+                      : message.status === 'cancelled'
+                        ? message.error || 'Cancelled'
+                        : message.error || 'Transfer failed.'}
+            </span>
+            {(message.status === 'pending_acceptance' ||
+              message.status === 'connecting' ||
+              message.status === 'transferring') && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-body)] cursor-pointer"
+              >
+                <X size={11} strokeWidth={1.75} />
+                Cancel
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const handleAccept = () => {
     if (responding || message.status !== 'pending_acceptance') return;
@@ -167,7 +238,9 @@ export default function FileMessageCard({
       {message.status === 'pending_acceptance' && !isOwn && (
         <div className="space-y-2 pt-0.5">
           <p className="text-xs text-[var(--color-text-body)]">
-            Direct P2P file from {message.fromName || peerName} — accept to receive straight to your device.
+            {isAudio
+              ? `Voice note from ${message.fromName || peerName} — accept to receive peer-to-peer.`
+              : `Direct P2P file from ${message.fromName || peerName} — accept to receive straight to your device.`}
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button

@@ -167,7 +167,7 @@ function sendAck(ack, payload) {
 export function registerSocketHandlers(io, rateLimiter, log = null) {
   let nextUserSeq = 0;
 
-  /** @type {Map<string, { id: string, name: string, socketId: string, joinedAt: number, ip: string }>} */
+  /** @type {Map<string, { id: string, name: string, status: 'online' | 'away', socketId: string, joinedAt: number, ip: string }>} */
   const participantsById = new Map();
   /** @type {Map<string, string>} */
   const socketIdToUserId = new Map();
@@ -205,9 +205,10 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
   }
 
   function getParticipantsList() {
-    return Array.from(participantsById.values(), ({ id, name }) => ({
+    return Array.from(participantsById.values(), ({ id, name, status }) => ({
       id,
       name,
+      status: status || 'online',
     }));
   }
 
@@ -294,7 +295,11 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
       if (existing) {
         sendAck(ack, {
           ok: true,
-          user: { id: existing.id, name: existing.name },
+          user: {
+            id: existing.id,
+            name: existing.name,
+            status: existing.status || 'online',
+          },
           participants: getParticipantsList(),
         });
         return;
@@ -330,11 +335,12 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
       }
 
       const id = `u-${++nextUserSeq}-${randomUUID().slice(0, 8)}`;
-      const user = { id, name };
+      const user = { id, name, status: 'online' };
 
       participantsById.set(id, {
         id,
         name,
+        status: 'online',
         socketId: socket.id,
         joinedAt: Date.now(),
         ip: clientIp,
@@ -783,6 +789,25 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
         userId: sender.id,
         name: sender.name,
         targetId,
+      });
+    });
+
+    socket.on('presence:status', (payload) => {
+      if (!rateLimiter.consumeTyping(socket.id)) return;
+
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const status = payload?.status;
+      if (status !== 'online' && status !== 'away') return;
+      if (sender.status === status) return;
+
+      sender.status = status;
+      io.to(JOINED_ROOM).emit('participants:update', getParticipantsList());
+      log?.debug('PRESENCE', 'Status updated', {
+        userId: sender.id,
+        name: sender.name,
+        status,
       });
     });
 

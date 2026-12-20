@@ -1,4 +1,4 @@
-import { MessageSquare, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore.js';
 import HuddleMark from './HuddleMark.jsx';
 
@@ -79,10 +79,13 @@ export default function NoChat() {
                 aria-label={`Chat with ${peer.name}`}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-bg)] hover:border-[var(--color-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors cursor-pointer"
               >
-                <MessageSquare
-                  size={13}
-                  strokeWidth={1.75}
-                  className="text-[var(--color-accent)]"
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    peer.status === 'away'
+                      ? 'bg-[var(--color-status-warn)]'
+                      : 'bg-[var(--color-status-online)]'
+                  }`}
                 />
                 <span className="truncate max-w-[120px]">{peer.name}</span>
               </button>

@@ -84,6 +84,111 @@
   --shadow-pill: 0 6px 18px rgba(0, 0, 0, 0.42);
 }
 
+/* Curated accent palettes (emerald is default in :root / .dark) */
+:root[data-accent="ocean"]:not(.dark) {
+  --color-accent: #0284C7;
+  --color-accent-hover: #0369A1;
+  --color-accent-solid: #0369A1;
+  --color-accent-solid-hover: #075985;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #E0F2FE;
+  --color-accent-on-subtle: #075985;
+  --color-accent-border: #7DD3FC;
+  --color-focus-ring: #0284C7;
+  --shadow-pill: 0 4px 16px rgba(3, 105, 161, 0.28);
+}
+
+.dark[data-accent="ocean"] {
+  --color-accent: #38BDF8;
+  --color-accent-hover: #7DD3FC;
+  --color-accent-solid: #0369A1;
+  --color-accent-solid-hover: #075985;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #0C2536;
+  --color-accent-on-subtle: #7DD3FC;
+  --color-accent-border: #1A567A;
+  --color-focus-ring: #38BDF8;
+  --shadow-pill: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+:root[data-accent="amber"]:not(.dark) {
+  --color-accent: #D97706;
+  --color-accent-hover: #B45309;
+  --color-accent-solid: #B45309;
+  --color-accent-solid-hover: #92400E;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #FEF3C7;
+  --color-accent-on-subtle: #78350F;
+  --color-accent-border: #FCD34D;
+  --color-focus-ring: #D97706;
+  --shadow-pill: 0 4px 16px rgba(180, 83, 9, 0.28);
+}
+
+.dark[data-accent="amber"] {
+  --color-accent: #FBBF24;
+  --color-accent-hover: #FCD34D;
+  --color-accent-solid: #B45309;
+  --color-accent-solid-hover: #92400E;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #2B200B;
+  --color-accent-on-subtle: #FCD34D;
+  --color-accent-border: #785214;
+  --color-focus-ring: #FBBF24;
+  --shadow-pill: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+:root[data-accent="rose"]:not(.dark) {
+  --color-accent: #E11D48;
+  --color-accent-hover: #BE123C;
+  --color-accent-solid: #BE123C;
+  --color-accent-solid-hover: #9F1239;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #FFE4E6;
+  --color-accent-on-subtle: #881337;
+  --color-accent-border: #FDA4AF;
+  --color-focus-ring: #E11D48;
+  --shadow-pill: 0 4px 16px rgba(190, 18, 60, 0.28);
+}
+
+.dark[data-accent="rose"] {
+  --color-accent: #FB7185;
+  --color-accent-hover: #FDA4AF;
+  --color-accent-solid: #BE123C;
+  --color-accent-solid-hover: #9F1239;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #2F1219;
+  --color-accent-on-subtle: #FDA4AF;
+  --color-accent-border: #7F2337;
+  --color-focus-ring: #FB7185;
+  --shadow-pill: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+:root[data-accent="slate"]:not(.dark) {
+  --color-accent: #475569;
+  --color-accent-hover: #334155;
+  --color-accent-solid: #334155;
+  --color-accent-solid-hover: #1E293B;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #EEF2F6;
+  --color-accent-on-subtle: #1E293B;
+  --color-accent-border: #CBD5E1;
+  --color-focus-ring: #475569;
+  --shadow-pill: 0 4px 16px rgba(51, 65, 85, 0.26);
+}
+
+.dark[data-accent="slate"] {
+  --color-accent: #94A3B8;
+  --color-accent-hover: #CBD5E1;
+  --color-accent-solid: #475569;
+  --color-accent-solid-hover: #334155;
+  --color-on-accent: #FFFFFF;
+  --color-accent-subtle: #1C232D;
+  --color-accent-on-subtle: #E2E8F0;
+  --color-accent-border: #475569;
+  --color-focus-ring: #94A3B8;
+  --shadow-pill: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
 @layer base {
   html,
   body {
@@ -149,6 +254,73 @@
 .dot-grid-bg {
   background-image: radial-gradient(var(--color-dot-grid) 1.15px, transparent 1.15px);
   background-size: 20px 20px;
+}
+
+/* Chat wallpapers */
+.wallpaper-dots {
+  background-image: radial-gradient(var(--color-dot-grid) 1.15px, transparent 1.15px);
+  background-size: 20px 20px;
+}
+
+.wallpaper-grid {
+  background-image:
+    linear-gradient(to right, var(--color-dot-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-dot-grid) 1px, transparent 1px);
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in oklab, var(--color-dot-grid) 55%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--color-dot-grid) 55%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 24px 24px;
+}
+
+.wallpaper-aurora {
+  background-image:
+    radial-gradient(
+      60% 45% at 15% 15%,
+      color-mix(in oklab, var(--color-accent) 10%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50% 45% at 88% 18%,
+      color-mix(in oklab, var(--color-accent-border) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      55% 40% at 52% 92%,
+      color-mix(in oklab, var(--color-accent) 8%, transparent),
+      transparent 70%
+    );
+}
+
+.dark .wallpaper-aurora {
+  background-image:
+    radial-gradient(
+      60% 45% at 15% 15%,
+      color-mix(in oklab, var(--color-accent) 12%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50% 45% at 88% 18%,
+      color-mix(in oklab, var(--color-accent-border) 20%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      55% 40% at 52% 92%,
+      color-mix(in oklab, var(--color-accent) 9%, transparent),
+      transparent 70%
+    );
+}
+
+.wallpaper-clean {
+  background-image: none;
+  background-color: transparent;
 }
 
 /* Modern scrollability shadow hints */
@@ -315,6 +487,55 @@ mark.chat-match-active {
   animation: typing-dot 1.2s ease-in-out 0.32s infinite;
 }
 
+@keyframes audio-bar-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-audio-bar {
+  transform-origin: center bottom;
+  animation: audio-bar-pulse 900ms ease-in-out infinite;
+}
+
+@keyframes appearance-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes appearance-sheet-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-appearance-panel {
+  animation: appearance-sheet-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (min-width: 768px) {
+  .animate-appearance-panel {
+    animation: appearance-panel-enter 150ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
 /* Native dialog lightbox styling */
 dialog.lightbox-dialog::backdrop {
   background: rgba(10, 14, 12, 0.82);
@@ -342,6 +563,8 @@ dialog.lightbox-dialog {
   .animate-message-enter,
   .animate-reply-highlight,
   .animate-toast-enter,
+  .animate-audio-bar,
+  .animate-appearance-panel,
   .typing-dot-1,
   .typing-dot-2,
   .typing-dot-3 {

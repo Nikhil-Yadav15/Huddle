@@ -20,6 +20,14 @@
           document.documentElement.classList.toggle('dark', isDark);
           var themeMeta = document.querySelector('meta[name="theme-color"]');
           if (themeMeta) themeMeta.content = isDark ? '#111513' : '#F4F7F5';
+          var validAccents = ['emerald', 'ocean', 'amber', 'rose', 'slate'];
+          var rawAccent = localStorage.getItem('huddle-accent');
+          var accent = validAccents.indexOf(rawAccent) !== -1 ? rawAccent : 'emerald';
+          document.documentElement.dataset.accent = accent;
+          var validWallpapers = ['dots', 'grid', 'aurora', 'clean'];
+          var rawWallpaper = localStorage.getItem('huddle-wallpaper');
+          var wallpaper = validWallpapers.indexOf(rawWallpaper) !== -1 ? rawWallpaper : 'dots';
+          document.documentElement.dataset.wallpaper = wallpaper;
         } catch (e) {}
       })();
     </script>

@@ -43,6 +43,10 @@ export function initSocketListeners(useChatStore) {
       socket.emit('join', { name: state.joinedName }, (ack) => {
         if (ack?.ok) {
           useChatStore.getState().handleJoinSuccess(ack.user, ack.participants);
+          const currentStatus = useChatStore.getState().myStatus;
+          if (currentStatus === 'away') {
+            socket.emit('presence:status', { status: 'away' });
+          }
         } else {
           useChatStore.getState().handleReconnectJoinFailure(
             ack?.error || 'Session expired. Please join again.'

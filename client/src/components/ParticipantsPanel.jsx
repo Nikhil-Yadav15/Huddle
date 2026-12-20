@@ -346,9 +346,9 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                     <button
                       type="button"
                       onClick={() => setActiveChat(peer.id)}
-                      aria-label={`Chat with ${peer.name}, ID ${peer.id}${
-                        unread > 0 ? `, ${unread} unread` : ''
-                      }`}
+                      aria-label={`Chat with ${peer.name}, ${
+                        peer.status === 'away' ? 'away' : 'online'
+                      }, ID ${peer.id}${unread > 0 ? `, ${unread} unread` : ''}`}
                       aria-current={isActive ? 'page' : undefined}
                       className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-colors active:scale-[0.99] cursor-pointer ${
                         isActive
@@ -372,7 +372,11 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                           {initial}
                           <span
                             aria-hidden="true"
-                            className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[var(--color-status-online)] ring-2 ring-[var(--color-bg)]"
+                            className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--color-bg)] ${
+                              peer.status === 'away'
+                                ? 'bg-[var(--color-status-warn)]'
+                                : 'bg-[var(--color-status-online)]'
+                            }`}
                           />
                         </span>
 
@@ -385,11 +389,15 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                             >
                               {peer.name}
                             </span>
-                            {preview?.time && (
+                            {preview?.time ? (
                               <span className="shrink-0 font-mono tabular-nums text-[10px] text-[var(--color-text-muted)]">
                                 {preview.time}
                               </span>
-                            )}
+                            ) : peer.status === 'away' ? (
+                              <span className="shrink-0 text-[10px] font-medium text-[#9A6E0B] dark:text-[#FCD34D]">
+                                Away
+                              </span>
+                            ) : null}
                           </div>
                           {isTyping ? (
                             <div className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-on-subtle)]">
@@ -419,7 +427,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                             </div>
                           ) : (
                             <div className="font-mono text-[11px] text-[var(--color-text-muted)] truncate">
-                              ID: {peer.id}
+                              {peer.status === 'away' ? 'Away · ' : ''}ID: {peer.id}
                             </div>
                           )}
                         </div>

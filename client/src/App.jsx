@@ -18,6 +18,7 @@ export default function App() {
   const unreadCounts = useChatStore((s) => s.unreadCounts);
   const setActiveChat = useChatStore((s) => s.setActiveChat);
   const markActiveChatRead = useChatStore((s) => s.markActiveChatRead);
+  const setPresenceStatus = useChatStore((s) => s.setPresenceStatus);
 
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef(null);
@@ -32,7 +33,12 @@ export default function App() {
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     window.addEventListener('focus', handleVisibilityOrFocus);
     const handleStorage = (e) => {
-      if (e.key === 'huddle-theme' || e.key === null) {
+      if (
+        e.key === 'huddle-theme' ||
+        e.key === 'huddle-accent' ||
+        e.key === 'huddle-wallpaper' ||
+        e.key === null
+      ) {
         useChatStore.getState().syncThemeFromSystemOrStorage();
       }
     };
@@ -49,6 +55,50 @@ export default function App() {
       setSearchQuery('');
     }
   }, [me]);
+
+  // Automatic Online / Away presence tracking (tab hidden or 2-min idle)
+  useEffect(() => {
+    if (!me) return;
+
+    const IDLE_AWAY_MS = 2 * 60 * 1000;
+    let idleTimer = null;
+
+    const goOnline = () => {
+      if (document.visibilityState === 'visible') {
+        setPresenceStatus('online');
+      }
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        setPresenceStatus('away');
+      }, IDLE_AWAY_MS);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          setPresenceStatus('away');
+        }, 15000);
+      } else {
+        goOnline();
+      }
+    };
+
+    const activityEvents = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
+    for (const ev of activityEvents) {
+      window.addEventListener(ev, goOnline, { passive: true });
+    }
+    document.addEventListener('visibilitychange', handleVisibility);
+    goOnline();
+
+    return () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      for (const ev of activityEvents) {
+        window.removeEventListener(ev, goOnline);
+      }
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [me, setPresenceStatus]);
 
   // Reflect total unread messages in the browser tab title
   const totalUnreadMessages = Object.values(unreadCounts).reduce(

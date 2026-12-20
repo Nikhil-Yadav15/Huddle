@@ -12,8 +12,31 @@ export const SAFE_IMAGE_MIME_TYPES = new Set([
   'image/gif',
 ]);
 
+export const SAFE_AUDIO_MIME_TYPES = new Set([
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/wav',
+  'audio/aac',
+  'audio/x-m4a',
+]);
+
+export function normalizeMimeType(mimeType) {
+  if (typeof mimeType !== 'string') return 'application/octet-stream';
+  return mimeType.split(';')[0].trim().toLowerCase() || 'application/octet-stream';
+}
+
+export function isSafeAudioMimeType(mimeType) {
+  return SAFE_AUDIO_MIME_TYPES.has(normalizeMimeType(mimeType));
+}
+
 export function createSafeImagePreviewUrl(file) {
-  if (!file || !SAFE_IMAGE_MIME_TYPES.has(file.type)) return null;
+  if (!file) return null;
+  const baseMime = normalizeMimeType(file.type);
+  if (!SAFE_IMAGE_MIME_TYPES.has(baseMime) && !SAFE_AUDIO_MIME_TYPES.has(baseMime)) {
+    return null;
+  }
   try {
     return URL.createObjectURL(file);
   } catch {
@@ -496,9 +519,12 @@ export function prepareIncomingTransfer({
             return;
           }
 
-          const safeMime = SAFE_IMAGE_MIME_TYPES.has(mimeType)
-            ? mimeType
-            : 'application/octet-stream';
+          const normalizedMime = normalizeMimeType(mimeType);
+          const safeMime =
+            SAFE_IMAGE_MIME_TYPES.has(normalizedMime) ||
+            SAFE_AUDIO_MIME_TYPES.has(normalizedMime)
+              ? normalizedMime
+              : 'application/octet-stream';
           const blob = new Blob(chunks, { type: safeMime });
           let verified = true;
 

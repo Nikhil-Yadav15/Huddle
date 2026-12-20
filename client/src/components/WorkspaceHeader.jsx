@@ -4,14 +4,11 @@ import {
   Copy,
   LogOut,
   Search,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
-import { playSubtlePop } from '../lib/sound.js';
 import { useChatStore } from '../store/useChatStore.js';
-import ThemeToggle from './ThemeToggle.jsx';
+import AppearanceMenu from './AppearanceMenu.jsx';
 import HuddleMark from './HuddleMark.jsx';
 
 export default function WorkspaceHeader({
@@ -20,10 +17,9 @@ export default function WorkspaceHeader({
   searchInputRef,
 }) {
   const me = useChatStore((s) => s.me);
+  const myStatus = useChatStore((s) => s.myStatus);
   const unreadCounts = useChatStore((s) => s.unreadCounts);
-  const soundEnabled = useChatStore((s) => s.soundEnabled);
   const connectionStatus = useChatStore((s) => s.connectionStatus);
-  const toggleSound = useChatStore((s) => s.toggleSound);
   const leaveWorkspace = useChatStore((s) => s.leaveWorkspace);
   const showToast = useChatStore((s) => s.showToast);
 
@@ -53,25 +49,18 @@ export default function WorkspaceHeader({
     }, 1400);
   };
 
-  const handleToggleSound = () => {
-    const nextEnabled = !soundEnabled;
-    toggleSound();
-    if (nextEnabled) {
-      playSubtlePop();
-    }
-    showToast(nextEnabled ? 'Sound alerts on' : 'Sound alerts muted', 'info');
-  };
-
   const initial = me?.name?.charAt(0).toUpperCase() || '?';
   const statusDotClass =
     connectionStatus === 'connected'
-      ? 'bg-[var(--color-status-online)]'
+      ? myStatus === 'away'
+        ? 'bg-[var(--color-status-warn)]'
+        : 'bg-[var(--color-status-online)]'
       : connectionStatus === 'reconnecting'
         ? 'bg-[var(--color-status-warn)] animate-pulse'
         : 'bg-[var(--color-status-error)]';
 
   return (
-    <header className="shrink-0 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] md:pt-2.5 sm:px-5 pb-2.5 flex flex-wrap items-center justify-between gap-2.5">
+    <header className="relative z-30 shrink-0 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] md:pt-2.5 sm:px-5 pb-2.5 flex flex-wrap items-center justify-between gap-2.5">
       {/* Left: Avatar + Hi, <Name> + copyable ID */}
       <div className="flex items-center gap-3 min-w-0">
         <div
@@ -164,7 +153,7 @@ export default function WorkspaceHeader({
         </div>
       </div>
 
-      {/* Right: Huddle badge + Sound + Theme + Leave */}
+      {/* Right: Huddle badge + Appearance + Leave */}
       <div className="shrink-0 flex items-center gap-1.5">
         <div
           title="Huddle"
@@ -172,21 +161,7 @@ export default function WorkspaceHeader({
         >
           <HuddleMark size={18} />
         </div>
-        <button
-          type="button"
-          onClick={handleToggleSound}
-          aria-label={soundEnabled ? 'Mute sound alerts' : 'Unmute sound alerts'}
-          title={soundEnabled ? 'Mute sound alerts' : 'Unmute sound alerts'}
-          aria-pressed={!soundEnabled}
-          className="h-9 w-9 md:h-8 md:w-8 inline-flex items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] transition-colors cursor-pointer"
-        >
-          {soundEnabled ? (
-            <Volume2 size={15} strokeWidth={1.75} />
-          ) : (
-            <VolumeX size={15} strokeWidth={1.75} />
-          )}
-        </button>
-        <ThemeToggle className="h-9 w-9 md:h-8 md:w-8 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] hover:border-[var(--color-border-strong)]" />
+        <AppearanceMenu buttonClassName="h-9 w-9 md:h-8 md:w-8 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] hover:border-[var(--color-border-strong)]" />
         <button
           type="button"
           onClick={leaveWorkspace}

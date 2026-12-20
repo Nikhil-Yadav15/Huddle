@@ -7,12 +7,14 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Mic,
   Paperclip,
   Pencil,
   Reply,
   Search,
   SendHorizontal,
   Trash2,
+  Type,
   Users,
   X,
 } from 'lucide-react';
@@ -20,9 +22,11 @@ import { copyTextToClipboard } from '../lib/clipboard.js';
 import { formatDateSeparator, getDateKey } from '../lib/formatters.js';
 import { formatBytes } from '../lib/webrtcTransfer.js';
 import { useChatStore } from '../store/useChatStore.js';
+import AppearanceMenu from './AppearanceMenu.jsx';
+import FormattingToolbar from './FormattingToolbar.jsx';
 import ImageLightbox from './ImageLightbox.jsx';
 import MessageBubble from './MessageBubble.jsx';
-import ThemeToggle from './ThemeToggle.jsx';
+import VoiceRecorderBar from './VoiceRecorderBar.jsx';
 
 const EMPTY_MESSAGES = [];
 const EMPTY_TYPING = {};
@@ -43,6 +47,10 @@ export default function ChatWindow() {
   const participants = useChatStore((s) => s.participants);
   const departedPeers = useChatStore((s) => s.departedPeers);
   const activeChatId = useChatStore((s) => s.activeChatId);
+  const wallpaper = useChatStore((s) => s.wallpaper);
+  const unreadDividerMsgId = useChatStore(
+    (s) => s.unreadDividerByChat[s.activeChatId] || null
+  );
   const messages = useChatStore(
     (s) => s.messagesByChat[s.activeChatId] || EMPTY_MESSAGES
   );
@@ -81,6 +89,8 @@ export default function ChatWindow() {
   const [confirmDeleteChat, setConfirmDeleteChat] = useState(false);
   const [lightboxImage, setLightboxImage] = useState(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
+  const [formatBarOpen, setFormatBarOpen] = useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
 
   // In-chat search state
   const [searchOpen, setSearchOpen] = useState(false);
@@ -202,6 +212,8 @@ export default function ChatWindow() {
     setActiveMatchIdx(0);
     setHighlightedMsgId(null);
     setLightboxImage(null);
+    setFormatBarOpen(false);
+    setIsRecordingVoice(false);
     if (copyChatTimerRef.current) {
       clearTimeout(copyChatTimerRef.current);
       copyChatTimerRef.current = null;
@@ -554,7 +566,7 @@ export default function ChatWindow() {
       )}
 
       {/* Chat header */}
-      <header className="shrink-0 pt-[max(0.625rem,env(safe-area-inset-top))] md:pt-3 pb-3 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] sm:px-5 border-b border-[var(--color-border)] bg-[var(--color-bg)]/90 backdrop-blur-md flex items-center justify-between gap-2.5 sm:gap-3">
+      <header className="relative z-20 shrink-0 pt-[max(0.625rem,env(safe-area-inset-top))] md:pt-3 pb-3 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] sm:px-5 border-b border-[var(--color-border)] bg-[var(--color-bg)]/90 backdrop-blur-md flex items-center justify-between gap-2.5 sm:gap-3">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button
             type="button"
@@ -576,7 +588,11 @@ export default function ChatWindow() {
               {!isDeparted && (
                 <span
                   aria-hidden="true"
-                  className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[var(--color-status-online)] ring-2 ring-[var(--color-bg)]"
+                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--color-bg)] ${
+                    activePeer?.status === 'away'
+                      ? 'bg-[var(--color-status-warn)]'
+                      : 'bg-[var(--color-status-online)]'
+                  }`}
                 />
               )}
             </span>
@@ -610,7 +626,14 @@ export default function ChatWindow() {
                 </span>
               ) : (
                 <span>
-                  Online ·{' '}
+                  {activePeer?.status === 'away' ? (
+                    <span className="font-medium text-[#9A6E0B] dark:text-[#FCD34D]">
+                      Away
+                    </span>
+                  ) : (
+                    'Online'
+                  )}{' '}
+                  ·{' '}
                   <span className="font-mono">
                     ID: {activePeer?.id || activeChatId}
                   </span>
@@ -622,7 +645,7 @@ export default function ChatWindow() {
 
         <div className="shrink-0 flex items-center gap-1.5">
           <div className="md:hidden">
-            <ThemeToggle className="h-9 w-9 rounded-lg border border-[var(--color-border)]" />
+            <AppearanceMenu buttonClassName="h-9 w-9 rounded-lg border border-[var(--color-border)]" />
           </div>
 
           {messages.length > 0 && (
@@ -769,13 +792,21 @@ export default function ChatWindow() {
       <div className="relative flex-1 min-h-0 flex flex-col">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 dot-grid-bg opacity-45"
-          style={{
-            maskImage:
-              'radial-gradient(ellipse 85% 80% at 50% 50%, #000 35%, transparent 100%)',
-            WebkitMaskImage:
-              'radial-gradient(ellipse 85% 80% at 50% 50%, #000 35%, transparent 100%)',
-          }}
+          className={`pointer-events-none absolute inset-0 wallpaper-${wallpaper || 'dots'} ${
+            wallpaper === 'aurora' || wallpaper === 'clean'
+              ? 'opacity-100'
+              : 'opacity-50'
+          }`}
+          style={
+            wallpaper === 'aurora' || wallpaper === 'clean'
+              ? undefined
+              : {
+                  maskImage:
+                    'radial-gradient(ellipse 90% 85% at 50% 50%, #000 40%, transparent 100%)',
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse 90% 85% at 50% 50%, #000 40%, transparent 100%)',
+                }
+          }
         />
 
         <div
@@ -850,6 +881,19 @@ export default function ChatWindow() {
                         <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)]/90 px-3 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)] shadow-xs">
                           {formatDateSeparator(msg.timestamp)}
                         </span>
+                      </div>
+                    )}
+                    {unreadDividerMsgId && msg.id === unreadDividerMsgId && (
+                      <div
+                        role="separator"
+                        aria-label="New messages"
+                        className="my-4 flex items-center gap-3"
+                      >
+                        <span className="h-px flex-1 bg-[var(--color-accent)]/60" />
+                        <span className="shrink-0 rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-on-subtle)]">
+                          New messages
+                        </span>
+                        <span className="h-px flex-1 bg-[var(--color-accent)]/60" />
                       </div>
                     )}
                     <MessageBubble
@@ -1051,68 +1095,120 @@ export default function ChatWindow() {
             </div>
           )}
 
-          <div
-            style={{ boxShadow: 'var(--shadow-composer)' }}
-            className="composer-dock flex items-end gap-1.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-elevated)] p-1.5 focus-within:border-[var(--color-accent)] focus-within:ring-2 focus-within:ring-[var(--color-focus-ring)]/25 transition-colors"
-          >
-            {canSendFile && !editingMsg && (
-              <>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  className="hidden"
-                  onChange={handleFileInputChange}
-                  aria-label="Choose files to send (max 10 MB each)"
+          {formatBarOpen && !isRecordingVoice && (
+            <FormattingToolbar
+              textareaRef={textareaRef}
+              value={draft}
+              onChange={(nextText) => setDraft(activeChatId, nextText)}
+              onClose={() => setFormatBarOpen(false)}
+            />
+          )}
+
+          {isRecordingVoice ? (
+            <VoiceRecorderBar
+              onSendVoiceNote={async (file) => {
+                setIsRecordingVoice(false);
+                await sendFileOffer(activeChatId, file);
+              }}
+              onCancel={() => setIsRecordingVoice(false)}
+              onError={(msg) => setSendError(msg)}
+            />
+          ) : (
+            <div
+              style={{ boxShadow: 'var(--shadow-composer)' }}
+              className="composer-dock flex items-end gap-1 rounded-2xl border border-[var(--color-border)] bg-[var(--color-elevated)] p-1.5 focus-within:border-[var(--color-accent)] focus-within:ring-2 focus-within:ring-[var(--color-focus-ring)]/25 transition-colors"
+            >
+              {canSendFile && !editingMsg && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={handleFileInputChange}
+                    aria-label="Choose files to send (max 10 MB each)"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label="Send file (max 10 MB)"
+                    title="Send file (max 10 MB)"
+                    className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+                  >
+                    <Paperclip size={17} strokeWidth={1.75} />
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setFormatBarOpen((open) => !open)}
+                aria-label={
+                  formatBarOpen ? 'Hide formatting toolbar' : 'Show formatting toolbar'
+                }
+                aria-pressed={formatBarOpen}
+                title="Formatting"
+                className={`shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                  formatBarOpen
+                    ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)]'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
+                }`}
+              >
+                <Type size={16} strokeWidth={1.85} />
+              </button>
+
+              <div className="flex-1 min-w-0">
+                <label htmlFor="message-composer" className="sr-only">
+                  {editingMsg ? 'Edit message' : `Message ${chatTitle}`}
+                </label>
+                <textarea
+                  ref={textareaRef}
+                  id="message-composer"
+                  rows={1}
+                  maxLength={4000}
+                  enterKeyHint={editingMsg ? 'done' : 'send'}
+                  value={draft}
+                  onChange={handleInputChange}
+                  onKeyDown={handleKeyDown}
+                  onPaste={handlePaste}
+                  onBlur={() => stopTypingNow(activeChatId)}
+                  placeholder={
+                    editingMsg ? 'Update your message…' : `Message ${chatTitle}…`
+                  }
+                  className="block w-full resize-none border-0 bg-transparent px-2 py-2 sm:py-1.5 text-base sm:text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] leading-5 max-h-[136px] overflow-hidden"
                 />
+              </div>
+
+              {!draft.trim() && canSendFile && !editingMsg ? (
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  aria-label="Send file (max 10 MB)"
-                  title="Send file (max 10 MB)"
-                  className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+                  onClick={() => {
+                    setFormatBarOpen(false);
+                    setIsRecordingVoice(true);
+                  }}
+                  aria-label="Record voice note"
+                  title="Record voice note (P2P, up to 60s)"
+                  className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl text-[var(--color-text-muted)] hover:text-[var(--color-accent-on-subtle)] hover:bg-[var(--color-accent-subtle)] transition-colors cursor-pointer"
                 >
-                  <Paperclip size={17} strokeWidth={1.75} />
+                  <Mic size={17} strokeWidth={1.85} />
                 </button>
-              </>
-            )}
-
-            <div className="flex-1 min-w-0">
-              <label htmlFor="message-composer" className="sr-only">
-                {editingMsg ? 'Edit message' : `Message ${chatTitle}`}
-              </label>
-              <textarea
-                ref={textareaRef}
-                id="message-composer"
-                rows={1}
-                maxLength={4000}
-                enterKeyHint={editingMsg ? 'done' : 'send'}
-                value={draft}
-                onChange={handleInputChange}
-                onKeyDown={handleKeyDown}
-                onPaste={handlePaste}
-                onBlur={() => stopTypingNow(activeChatId)}
-                placeholder={
-                  editingMsg ? 'Update your message…' : `Message ${chatTitle}…`
-                }
-                className="block w-full resize-none border-0 bg-transparent px-2.5 py-2 sm:py-1.5 text-base sm:text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] leading-5 max-h-[136px] overflow-hidden"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSend}
-              disabled={!draft.trim() || isSending}
-              aria-label={editingMsg ? 'Save edit' : 'Send message'}
-              className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[var(--color-accent-solid)] text-white hover:bg-[var(--color-accent-solid-hover)] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-border-strong)] disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              {editingMsg ? (
-                <Check size={16} strokeWidth={2} />
               ) : (
-                <SendHorizontal size={16} strokeWidth={1.75} />
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  disabled={!draft.trim() || isSending}
+                  aria-label={editingMsg ? 'Save edit' : 'Send message'}
+                  className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[var(--color-accent-solid)] text-white hover:bg-[var(--color-accent-solid-hover)] disabled:bg-[var(--color-surface)] disabled:text-[var(--color-border-strong)] disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  {editingMsg ? (
+                    <Check size={16} strokeWidth={2} />
+                  ) : (
+                    <SendHorizontal size={16} strokeWidth={1.75} />
+                  )}
+                </button>
               )}
-            </button>
-          </div>
+            </div>
+          )}
 
           <div className="hidden sm:flex items-center justify-between gap-2 px-1 text-[11px] text-[var(--color-text-muted)]">
             <span>

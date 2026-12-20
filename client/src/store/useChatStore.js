@@ -20,8 +20,63 @@ import {
 } from '../lib/webrtcTransfer.js';
 
 const THEME_STORAGE_KEY = 'huddle-theme';
+const ACCENT_STORAGE_KEY = 'huddle-accent';
+const WALLPAPER_STORAGE_KEY = 'huddle-wallpaper';
 const SOUND_STORAGE_KEY = 'huddle-sound';
 const LAST_NAME_STORAGE_KEY = 'huddle-last-name';
+
+const VALID_ACCENTS = new Set(['emerald', 'ocean', 'amber', 'rose', 'slate']);
+const VALID_WALLPAPERS = new Set(['dots', 'grid', 'aurora', 'clean']);
+
+function getInitialAccent() {
+  if (typeof window === 'undefined') return 'emerald';
+  try {
+    const saved = window.localStorage.getItem(ACCENT_STORAGE_KEY);
+    if (VALID_ACCENTS.has(saved)) return saved;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'emerald';
+}
+
+function getInitialWallpaper() {
+  if (typeof window === 'undefined') return 'dots';
+  try {
+    const saved = window.localStorage.getItem(WALLPAPER_STORAGE_KEY);
+    if (VALID_WALLPAPERS.has(saved)) return saved;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'dots';
+}
+
+function applyAccentToDom(accent, persist = false) {
+  const safe = VALID_ACCENTS.has(accent) ? accent : 'emerald';
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.accent = safe;
+  }
+  if (persist && typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(ACCENT_STORAGE_KEY, safe);
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+}
+
+function applyWallpaperToDom(wallpaper, persist = false) {
+  const safe = VALID_WALLPAPERS.has(wallpaper) ? wallpaper : 'dots';
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.wallpaper = safe;
+  }
+  if (persist && typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(WALLPAPER_STORAGE_KEY, safe);
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+}
 
 function getInitialTheme() {
   if (typeof window === 'undefined') return 'light';
@@ -90,6 +145,8 @@ function applyThemeToDom(theme, persist = false) {
 }
 
 const initialTheme = getInitialTheme();
+const initialAccent = getInitialAccent();
+const initialWallpaper = getInitialWallpaper();
 const initialHasExplicitTheme = (() => {
   if (typeof window === 'undefined') return false;
   try {
@@ -102,6 +159,8 @@ const initialHasExplicitTheme = (() => {
   }
 })();
 applyThemeToDom(initialTheme, initialHasExplicitTheme);
+applyAccentToDom(initialAccent, false);
+applyWallpaperToDom(initialWallpaper, false);
 
 let sendErrorTimer = null;
 let toastTimer = null;
@@ -318,6 +377,9 @@ function buildPresenceSystemMessages(prevParticipants, nextParticipants, myId) {
 
 export const useChatStore = create((set, get) => ({
   theme: initialTheme,
+  accent: initialAccent,
+  wallpaper: initialWallpaper,
+  myStatus: 'online',
   soundEnabled: getInitialSoundEnabled(),
   me: null,
   joinedName: null,
@@ -327,6 +389,7 @@ export const useChatStore = create((set, get) => ({
   messagesByChat: {},
   lastActivityByChat: {},
   unreadCounts: {},
+  unreadDividerByChat: {},
   typingByChat: {},
   draftsByChat: {},
   replyingToByChat: {},
@@ -344,11 +407,42 @@ export const useChatStore = create((set, get) => ({
       return { theme: nextTheme };
     }),
 
+  setAccent: (accent) => {
+    const safe = VALID_ACCENTS.has(accent) ? accent : 'emerald';
+    applyAccentToDom(safe, true);
+    set({ accent: safe });
+  },
+
+  setWallpaper: (wallpaper) => {
+    const safe = VALID_WALLPAPERS.has(wallpaper) ? wallpaper : 'dots';
+    applyWallpaperToDom(safe, true);
+    set({ wallpaper: safe });
+  },
+
+  setPresenceStatus: (status) => {
+    const safe = status === 'away' ? 'away' : 'online';
+    if (get().myStatus === safe) return;
+    set({ myStatus: safe });
+    if (socket.connected && get().me) {
+      socket.emit('presence:status', { status: safe });
+    }
+  },
+
   syncThemeFromSystemOrStorage: () => {
     const next = getInitialTheme();
     if (next !== get().theme) {
       applyThemeToDom(next, false);
       set({ theme: next });
+    }
+    const nextAccent = getInitialAccent();
+    if (nextAccent !== get().accent) {
+      applyAccentToDom(nextAccent, false);
+      set({ accent: nextAccent });
+    }
+    const nextWallpaper = getInitialWallpaper();
+    if (nextWallpaper !== get().wallpaper) {
+      applyWallpaperToDom(nextWallpaper, false);
+      set({ wallpaper: nextWallpaper });
     }
   },
 
@@ -471,16 +565,55 @@ export const useChatStore = create((set, get) => ({
       };
     }),
 
+  clearUnreadDivider: (chatId) =>
+    set((state) => {
+      if (!chatId || !(chatId in state.unreadDividerByChat)) return state;
+      const next = { ...state.unreadDividerByChat };
+      delete next[chatId];
+      return { unreadDividerByChat: next };
+    }),
+
   setActiveChat: (chatId) => {
     let shouldEmitRead = false;
     set((state) => {
-      if (!chatId) {
-        return { activeChatId: null, sendError: null };
+      const prevChatId = state.activeChatId;
+      const nextDivider = { ...state.unreadDividerByChat };
+      if (prevChatId && prevChatId !== chatId && prevChatId in nextDivider) {
+        delete nextDivider[prevChatId];
       }
 
+      if (!chatId) {
+        return {
+          activeChatId: null,
+          unreadDividerByChat: nextDivider,
+          sendError: null,
+        };
+      }
+
+      const unreadCount = state.unreadCounts[chatId] || 0;
       const nextUnread = { ...state.unreadCounts };
       if (nextUnread[chatId]) {
         nextUnread[chatId] = 0;
+      }
+
+      const msgs = state.messagesByChat[chatId] || [];
+      if (unreadCount > 0 && msgs.length > 0 && prevChatId !== chatId) {
+        const myId = state.me?.id;
+        let seen = 0;
+        let firstUnreadId = null;
+        for (let i = msgs.length - 1; i >= 0; i -= 1) {
+          const m = msgs[i];
+          if (m.fromId !== myId && m.kind !== 'system') {
+            seen += 1;
+            firstUnreadId = m.id;
+            if (seen >= unreadCount) break;
+          }
+        }
+        if (firstUnreadId) {
+          nextDivider[chatId] = firstUnreadId;
+        }
+      } else if (unreadCount === 0 && prevChatId !== chatId) {
+        delete nextDivider[chatId];
       }
 
       let nextMessagesByChat = state.messagesByChat;
@@ -490,7 +623,6 @@ export const useChatStore = create((set, get) => ({
         isTabVisible();
 
       if (isOnlineDm) {
-        const msgs = state.messagesByChat[chatId] || [];
         const hasUnreadIncoming = msgs.some(
           (m) =>
             m.fromId === chatId &&
@@ -517,6 +649,7 @@ export const useChatStore = create((set, get) => ({
       return {
         activeChatId: chatId,
         unreadCounts: nextUnread,
+        unreadDividerByChat: nextDivider,
         messagesByChat: nextMessagesByChat,
         sendError: null,
       };
@@ -593,6 +726,9 @@ export const useChatStore = create((set, get) => ({
       const nextUnread = { ...state.unreadCounts };
       delete nextUnread[chatId];
 
+      const nextDivider = { ...state.unreadDividerByChat };
+      delete nextDivider[chatId];
+
       const nextDrafts = { ...state.draftsByChat };
       delete nextDrafts[chatId];
 
@@ -618,6 +754,7 @@ export const useChatStore = create((set, get) => ({
         messagesByChat: nextMessages,
         lastActivityByChat: nextActivity,
         unreadCounts: nextUnread,
+        unreadDividerByChat: nextDivider,
         draftsByChat: nextDrafts,
         replyingToByChat: nextReplying,
         editingByChat: nextEditing,
@@ -683,6 +820,8 @@ export const useChatStore = create((set, get) => ({
       messagesByChat: {},
       lastActivityByChat: {},
       unreadCounts: {},
+      unreadDividerByChat: {},
+      myStatus: 'online',
       typingByChat: {},
       draftsByChat: {},
       replyingToByChat: {},
@@ -764,6 +903,8 @@ export const useChatStore = create((set, get) => ({
       messagesByChat: {},
       lastActivityByChat: {},
       unreadCounts: {},
+      unreadDividerByChat: {},
+      myStatus: 'online',
       typingByChat: {},
       draftsByChat: {},
       replyingToByChat: {},
@@ -1165,6 +1306,9 @@ export const useChatStore = create((set, get) => ({
             const nextReplying = { ...curr.replyingToByChat };
             delete nextReplying[chatId];
 
+            const nextDivider = { ...curr.unreadDividerByChat };
+            delete nextDivider[chatId];
+
             return {
               messagesByChat: {
                 ...curr.messagesByChat,
@@ -1179,6 +1323,7 @@ export const useChatStore = create((set, get) => ({
                 [chatId]: '',
               },
               replyingToByChat: nextReplying,
+              unreadDividerByChat: nextDivider,
               sendError: null,
             };
           });
