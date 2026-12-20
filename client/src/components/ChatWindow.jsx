@@ -10,12 +10,14 @@ import {
   Mic,
   Paperclip,
   Pencil,
+  Phone,
   Reply,
   Search,
   SendHorizontal,
   Trash2,
   Type,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
@@ -79,6 +81,8 @@ export default function ChatWindow() {
   const setSendError = useChatStore((s) => s.setSendError);
   const emitTypingStart = useChatStore((s) => s.emitTypingStart);
   const emitTypingStop = useChatStore((s) => s.emitTypingStop);
+  const startCall = useChatStore((s) => s.startCall);
+  const activeCall = useChatStore((s) => s.activeCall);
   const showToast = useChatStore((s) => s.showToast);
 
   const [isSending, setIsSending] = useState(false);
@@ -643,9 +647,34 @@ export default function ChatWindow() {
           </div>
         </div>
 
-        <div className="shrink-0 flex items-center gap-1.5">
+        <div className="shrink-0 flex items-center gap-1 sm:gap-1.5">
+          {canSendFile && (
+            <>
+              <button
+                type="button"
+                disabled={Boolean(activeCall)}
+                onClick={() => startCall(activeChatId, 'audio')}
+                aria-label={`Start audio call with ${chatTitle}`}
+                title={activeCall ? 'Already in a call' : 'Voice call'}
+                className="shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-accent-on-subtle)] hover:border-[var(--color-accent-border)] hover:bg-[var(--color-accent-subtle)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <Phone size={14} strokeWidth={1.85} />
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(activeCall)}
+                onClick={() => startCall(activeChatId, 'video')}
+                aria-label={`Start video call with ${chatTitle}`}
+                title={activeCall ? 'Already in a call' : 'Video call'}
+                className="shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-accent-on-subtle)] hover:border-[var(--color-accent-border)] hover:bg-[var(--color-accent-subtle)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <Video size={15} strokeWidth={1.85} />
+              </button>
+            </>
+          )}
+
           <div className="md:hidden">
-            <AppearanceMenu buttonClassName="h-9 w-9 rounded-lg border border-[var(--color-border)]" />
+            <AppearanceMenu buttonClassName="h-8 w-8 rounded-lg border border-[var(--color-border)]" />
           </div>
 
           {messages.length > 0 && (
@@ -665,7 +694,7 @@ export default function ChatWindow() {
               aria-label={searchOpen ? 'Close message search' : 'Search in chat'}
               title="Find in chat (Ctrl+F)"
               aria-pressed={searchOpen}
-              className={`shrink-0 inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              className={`shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
                 searchOpen
                   ? 'border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)]'
                   : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'
@@ -681,7 +710,7 @@ export default function ChatWindow() {
               onClick={handleCopyChat}
               aria-label={copiedChat ? 'Chat copied' : 'Copy chat'}
               title={copiedChat ? 'Copied chat' : 'Copy chat'}
-              className={`shrink-0 inline-flex h-9 md:h-8 min-w-9 md:min-w-0 items-center justify-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+              className={`hidden sm:inline-flex shrink-0 h-8 items-center justify-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
                 copiedChat
                   ? 'border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)]'
                   : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface)]'

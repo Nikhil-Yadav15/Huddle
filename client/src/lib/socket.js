@@ -136,11 +136,41 @@ export function initSocketListeners(useChatStore) {
   socket.on('webrtc:signal', (payload) => {
     useChatStore.getState().handleWebRtcSignal(payload);
   });
+
+  socket.on('call:incoming', (payload) => {
+    useChatStore.getState().handleCallIncoming(payload);
+  });
+
+  socket.on('call:accepted', (payload) => {
+    useChatStore.getState().handleCallAccepted(payload);
+  });
+
+  socket.on('call:rejected', (payload) => {
+    useChatStore.getState().handleCallRejected(payload);
+  });
+
+  socket.on('call:ended', (payload) => {
+    useChatStore.getState().handleCallEnded(payload);
+  });
+
+  socket.on('call:signal', (payload) => {
+    useChatStore.getState().handleCallSignal(payload);
+  });
+
+  socket.on('call:media-state', (payload) => {
+    useChatStore.getState().handleCallMediaState(payload);
+  });
 }
 
 export function emitWebRtcSignal(toId, transferId, signal) {
   if (socket.connected && toId && transferId && signal) {
     socket.emit('webrtc:signal', { toId, transferId, signal });
+  }
+}
+
+export function emitCallSignal(callId, signal) {
+  if (socket.connected && callId && signal) {
+    socket.emit('call:signal', { callId, signal });
   }
 }
 

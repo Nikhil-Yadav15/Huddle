@@ -3,6 +3,8 @@ import { Analytics } from '@vercel/analytics/react';
 import { initSocketListeners } from './lib/socket.js';
 import { useChatStore } from './store/useChatStore.js';
 import ConnectionBanner from './components/ConnectionBanner.jsx';
+import IncomingCallBanner from './components/IncomingCallBanner.jsx';
+import CallOverlay from './components/CallOverlay.jsx';
 import JoinScreen from './components/JoinScreen.jsx';
 import ToastBanner from './components/ToastBanner.jsx';
 import WorkspaceHeader from './components/WorkspaceHeader.jsx';
@@ -196,6 +198,8 @@ export default function App() {
     <div className="h-dvh overflow-hidden flex flex-col bg-[var(--color-surface)] text-[var(--color-text-primary)]">
       <Analytics />
       <ToastBanner />
+      <IncomingCallBanner />
+      <CallOverlay />
       {me && <ConnectionBanner />}
 
       {!me ? (

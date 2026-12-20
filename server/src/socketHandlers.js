@@ -176,6 +176,25 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
   /** @type {Map<string, Map<string, ReturnType<typeof setTimeout>>>} */
   const typingTimers = new Map();
   /**
+   * Ephemeral active 1-on-1 call pairing ONLY (zero media ever touches server).
+   * @type {Map<string, { callId: string, peerId: string }>}
+   */
+  const activeCallsByUser = new Map();
+
+  function clearCallPair(userId, callId = null) {
+    const entry = activeCallsByUser.get(userId);
+    if (!entry) return null;
+    if (callId && entry.callId !== callId) return null;
+
+    activeCallsByUser.delete(userId);
+    const peerEntry = activeCallsByUser.get(entry.peerId);
+    if (peerEntry && peerEntry.callId === entry.callId) {
+      activeCallsByUser.delete(entry.peerId);
+    }
+    return entry;
+  }
+
+  /**
    * Ephemeral ownership metadata ONLY (no message text is ever stored).
    * @type {Map<string, { fromId: string, targetId: string, isGroup: boolean, createdAt: number }>}
    */
@@ -997,6 +1016,199 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
       });
     });
 
+    // ─── 1-on-1 Audio / Video Call Signaling (P2P media never hits server) ───
+    socket.on('call:invite', (payload, ack) => {
+      if (!rateLimiter.consumeFileOffer(socket.id)) {
+        sendAck(ack, { ok: false, error: 'Too many call attempts. Please wait a moment.' });
+        return;
+      }
+
+      const sender = getSender(socket.id);
+      if (!sender) {
+        sendAck(ack, { ok: false, error: 'You must join before starting a call.' });
+        return;
+      }
+
+      const toId = payload?.toId;
+      const target =
+        typeof toId === 'string' &&
+        toId !== 'everyone' &&
+        toId !== sender.id
+          ? participantsById.get(toId)
+          : null;
+      if (!target) {
+        sendAck(ack, { ok: false, error: 'Recipient is not currently online.' });
+        return;
+      }
+
+      const callId = sanitizeTransferId(payload?.callId);
+      if (!callId) {
+        sendAck(ack, { ok: false, error: 'Invalid call ID.' });
+        return;
+      }
+
+      const mediaType = payload?.mediaType === 'video' ? 'video' : 'audio';
+
+      if (activeCallsByUser.has(sender.id)) {
+        sendAck(ack, { ok: false, busy: true, error: 'You are already in a call.' });
+        return;
+      }
+
+      if (activeCallsByUser.has(target.id)) {
+        sendAck(ack, {
+          ok: false,
+          busy: true,
+          error: `${target.name} is currently on another call.`,
+        });
+        return;
+      }
+
+      activeCallsByUser.set(sender.id, { callId, peerId: target.id });
+      activeCallsByUser.set(target.id, { callId, peerId: sender.id });
+
+      io.to(target.socketId).emit('call:incoming', {
+        callId,
+        fromId: sender.id,
+        fromName: sender.name,
+        mediaType,
+        timestamp: new Date().toISOString(),
+      });
+
+      log?.info('CALL', '1-on-1 call invite relayed', {
+        callId,
+        mediaType,
+        from: `${sender.name}(${sender.id})`,
+        to: `${target.name}(${target.id})`,
+      });
+      sendAck(ack, { ok: true, callId });
+    });
+
+    socket.on('call:accept', (payload, ack) => {
+      if (!rateLimiter.consumeSignal(socket.id)) {
+        sendAck(ack, { ok: false, error: 'Too many requests.' });
+        return;
+      }
+
+      const sender = getSender(socket.id);
+      if (!sender) {
+        sendAck(ack, { ok: false, error: 'You must join first.' });
+        return;
+      }
+
+      const callId = sanitizeTransferId(payload?.callId);
+      const entry = callId ? activeCallsByUser.get(sender.id) : null;
+      if (!entry || entry.callId !== callId) {
+        sendAck(ack, { ok: false, error: 'Call is no longer active.' });
+        return;
+      }
+
+      const target = participantsById.get(entry.peerId);
+      if (!target) {
+        clearCallPair(sender.id, callId);
+        sendAck(ack, { ok: false, error: 'Caller is no longer connected.' });
+        return;
+      }
+
+      io.to(target.socketId).emit('call:accepted', {
+        callId,
+        fromId: sender.id,
+      });
+      log?.info('CALL', '1-on-1 call accepted', {
+        callId,
+        by: `${sender.name}(${sender.id})`,
+        to: `${target.name}(${target.id})`,
+      });
+      sendAck(ack, { ok: true });
+    });
+
+    socket.on('call:reject', (payload) => {
+      if (!rateLimiter.consumeSignal(socket.id)) return;
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const callId = sanitizeTransferId(payload?.callId);
+      const entry = callId ? clearCallPair(sender.id, callId) : null;
+      if (!entry) return;
+
+      const target = participantsById.get(entry.peerId);
+      if (target) {
+        io.to(target.socketId).emit('call:rejected', {
+          callId,
+          fromId: sender.id,
+          reason: sanitizeReason(payload?.reason || 'Declined'),
+        });
+      }
+      log?.info('CALL', '1-on-1 call rejected', {
+        callId,
+        by: `${sender.name}(${sender.id})`,
+      });
+    });
+
+    socket.on('call:end', (payload) => {
+      if (!rateLimiter.consumeSignal(socket.id)) return;
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const callId = sanitizeTransferId(payload?.callId);
+      const entry = callId ? clearCallPair(sender.id, callId) : null;
+      if (!entry) return;
+
+      const target = participantsById.get(entry.peerId);
+      if (target) {
+        io.to(target.socketId).emit('call:ended', {
+          callId,
+          fromId: sender.id,
+          reason: sanitizeReason(payload?.reason || 'Ended'),
+        });
+      }
+      log?.info('CALL', '1-on-1 call ended', {
+        callId,
+        by: `${sender.name}(${sender.id})`,
+      });
+    });
+
+    socket.on('call:signal', (payload) => {
+      if (!rateLimiter.consumeSignal(socket.id)) return;
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const callId = sanitizeTransferId(payload?.callId);
+      const entry = callId ? activeCallsByUser.get(sender.id) : null;
+      if (!entry || entry.callId !== callId) return;
+
+      const target = participantsById.get(entry.peerId);
+      if (!target) return;
+
+      if (!isValidWebRtcSignal(payload?.signal)) return;
+
+      io.to(target.socketId).emit('call:signal', {
+        callId,
+        fromId: sender.id,
+        signal: payload.signal,
+      });
+    });
+
+    socket.on('call:media-state', (payload) => {
+      if (!rateLimiter.consumeSignal(socket.id)) return;
+      const sender = getSender(socket.id);
+      if (!sender) return;
+
+      const callId = sanitizeTransferId(payload?.callId);
+      const entry = callId ? activeCallsByUser.get(sender.id) : null;
+      if (!entry || entry.callId !== callId) return;
+
+      const target = participantsById.get(entry.peerId);
+      if (!target) return;
+
+      io.to(target.socketId).emit('call:media-state', {
+        callId,
+        fromId: sender.id,
+        micEnabled: Boolean(payload?.micEnabled),
+        camEnabled: Boolean(payload?.camEnabled),
+        screenSharing: Boolean(payload?.screenSharing),
+      });
+    });
+
     socket.on('disconnect', (reason) => {
       const userId = socketIdToUserId.get(socket.id);
       let departedUser = null;
@@ -1005,6 +1217,18 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
         departedUser = participantsById.get(userId) || null;
         clearAllTypingForUser(departedUser);
         pruneUserMessageMeta(userId);
+
+        const endedCall = clearCallPair(userId);
+        if (endedCall) {
+          const peer = participantsById.get(endedCall.peerId);
+          if (peer) {
+            io.to(peer.socketId).emit('call:ended', {
+              callId: endedCall.callId,
+              fromId: userId,
+              reason: 'Peer disconnected',
+            });
+          }
+        }
 
         socketIdToUserId.delete(socket.id);
         participantsById.delete(userId);
@@ -1049,6 +1273,7 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
     }
     typingTimers.clear();
     messageMeta.clear();
+    activeCallsByUser.clear();
   }
 
   return {

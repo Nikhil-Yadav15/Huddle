@@ -2,10 +2,29 @@ import { create } from 'zustand';
 import {
   connectAndJoin,
   disconnectSocket,
+  emitCallSignal,
   emitWebRtcSignal,
   socket,
 } from '../lib/socket.js';
-import { playMessageSound } from '../lib/sound.js';
+import {
+  playCallEndSound,
+  playMessageSound,
+  startIncomingRing,
+  startOutgoingRing,
+  stopAllRings,
+} from '../lib/sound.js';
+import {
+  acquireLocalMedia,
+  createAndSendCallOffer,
+  createCallSession,
+  flipLocalCamera,
+  handleIncomingCallSignal,
+  setLocalCameraEnabled,
+  setLocalMicEnabled,
+  startScreenShare,
+  stopCallSession,
+  stopScreenShare,
+} from '../lib/webrtcCall.js';
 import {
   MAX_FILE_SIZE_BYTES,
   abortAllTransferSessions,
@@ -164,6 +183,33 @@ applyWallpaperToDom(initialWallpaper, false);
 
 let sendErrorTimer = null;
 let toastTimer = null;
+let callRingTimer = null;
+
+const CALL_RING_TIMEOUT_MS = 45000;
+
+function clearCallRingTimer() {
+  if (callRingTimer) {
+    clearTimeout(callRingTimer);
+    callRingTimer = null;
+  }
+}
+
+function generateCallId() {
+  if (globalThis.crypto?.randomUUID) {
+    return `call-${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
+  }
+  return `call-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function emitCallMediaState(call) {
+  if (!call || !socket.connected) return;
+  socket.emit('call:media-state', {
+    callId: call.callId,
+    micEnabled: Boolean(call.localMic),
+    camEnabled: Boolean(call.localCam),
+    screenSharing: Boolean(call.screenSharing),
+  });
+}
 
 function scheduleSendErrorClear(set) {
   if (sendErrorTimer) {
@@ -399,6 +445,7 @@ export const useChatStore = create((set, get) => ({
   joinError: null,
   sendError: null,
   toast: null,
+  activeCall: null,
 
   toggleTheme: () =>
     set((state) => {
@@ -805,6 +852,9 @@ export const useChatStore = create((set, get) => ({
       clearTimeout(toastTimer);
       toastTimer = null;
     }
+    clearCallRingTimer();
+    stopAllRings();
+    stopCallSession();
     abortAllTransferSessions();
     const allMessages = Object.values(get().messagesByChat);
     for (const msgs of allMessages) {
@@ -831,6 +881,7 @@ export const useChatStore = create((set, get) => ({
       joinError: null,
       sendError: null,
       toast: null,
+      activeCall: null,
     });
   },
 
@@ -889,6 +940,9 @@ export const useChatStore = create((set, get) => ({
       clearTimeout(sendErrorTimer);
       sendErrorTimer = null;
     }
+    clearCallRingTimer();
+    stopAllRings();
+    stopCallSession();
     abortAllTransferSessions();
     const allMessages = Object.values(get().messagesByChat);
     for (const msgs of allMessages) {
@@ -912,6 +966,7 @@ export const useChatStore = create((set, get) => ({
       sendError: null,
       isJoining: false,
       joinError: error,
+      activeCall: null,
     });
   },
 
@@ -1739,4 +1794,494 @@ export const useChatStore = create((set, get) => ({
         get().updateFileTransferMessage(fromId, transferId, patch),
     });
   },
+
+  // ─── 1-on-1 Audio / Video Calling Actions ─────────────────────────────────
+  startCall: async (peerId, mediaType = 'audio') => {
+    const state = get();
+    if (!state.me || !socket.connected) {
+      state.setSendError('Disconnected from server. Cannot place call right now.');
+      return;
+    }
+    if (!peerId || peerId === 'everyone' || state.departedPeers[peerId]) {
+      state.setSendError('Calls are only available with online 1-on-1 participants.');
+      return;
+    }
+    if (state.activeCall) {
+      state.showToast('You are already in a call.', 'info');
+      return;
+    }
+
+    const peer = state.participants.find((p) => p.id === peerId);
+    if (!peer) {
+      state.setSendError('Participant is no longer online.');
+      return;
+    }
+
+    const wantVideo = mediaType === 'video';
+    const media = await acquireLocalMedia({ video: wantVideo, facingMode: 'user' });
+    if (!media.ok) {
+      state.setSendError(media.error || 'Could not access microphone/camera.');
+      return;
+    }
+    if (media.warning) {
+      state.showToast(media.warning, 'info');
+    }
+
+    const callId = generateCallId();
+    const effectiveVideo = media.hasVideo;
+
+    createCallSession({
+      callId,
+      peerId,
+      role: 'caller',
+      localStream: media.stream,
+      facingMode: 'user',
+      emitSignal: emitCallSignal,
+      onRemoteStream: () => {
+        set((curr) =>
+          curr.activeCall?.callId === callId
+            ? {
+                activeCall: {
+                  ...curr.activeCall,
+                  mediaVersion: (curr.activeCall.mediaVersion || 0) + 1,
+                },
+              }
+            : curr
+        );
+      },
+      onConnectionState: (connState, errMsg) => {
+        set((curr) => {
+          if (curr.activeCall?.callId !== callId) return curr;
+          if (connState === 'connected') {
+            clearCallRingTimer();
+            stopAllRings();
+            return {
+              activeCall: {
+                ...curr.activeCall,
+                status: 'connected',
+                connectedAt: curr.activeCall.connectedAt || Date.now(),
+                error: null,
+              },
+            };
+          }
+          if (connState === 'reconnecting') {
+            return {
+              activeCall: {
+                ...curr.activeCall,
+                status: 'reconnecting',
+              },
+            };
+          }
+          if (connState === 'failed') {
+            return curr;
+          }
+          return curr;
+        });
+        if (connState === 'failed') {
+          get().endCall(errMsg || 'Connection failed');
+        }
+      },
+      onScreenShareEnded: () => {
+        set((curr) => {
+          if (curr.activeCall?.callId !== callId) return curr;
+          const next = {
+            ...curr.activeCall,
+            screenSharing: false,
+            mediaVersion: (curr.activeCall.mediaVersion || 0) + 1,
+          };
+          emitCallMediaState(next);
+          return { activeCall: next };
+        });
+      },
+    });
+
+    set({
+      activeCall: {
+        callId,
+        peerId: peer.id,
+        peerName: peer.name,
+        direction: 'outgoing',
+        mediaType: effectiveVideo ? 'video' : 'audio',
+        status: 'calling',
+        startedAt: Date.now(),
+        connectedAt: null,
+        localMic: true,
+        localCam: effectiveVideo,
+        remoteMic: true,
+        remoteCam: effectiveVideo,
+        screenSharing: false,
+        remoteScreenSharing: false,
+        isMinimized: false,
+        facingMode: 'user',
+        mediaVersion: 1,
+        error: null,
+      },
+    });
+
+    socket.emit(
+      'call:invite',
+      { toId: peer.id, callId, mediaType: effectiveVideo ? 'video' : 'audio' },
+      (ack) => {
+        if (!ack?.ok) {
+          clearCallRingTimer();
+          stopAllRings();
+          stopCallSession();
+          set({ activeCall: null });
+          get().setSendError(ack?.error || 'Could not start call.');
+          return;
+        }
+        if (get().soundEnabled) {
+          startOutgoingRing();
+        }
+        clearCallRingTimer();
+        callRingTimer = setTimeout(() => {
+          const curr = get().activeCall;
+          if (curr?.callId === callId && curr.status === 'calling') {
+            get().endCall('No answer');
+          }
+        }, CALL_RING_TIMEOUT_MS);
+      }
+    );
+  },
+
+  handleCallIncoming: ({ callId, fromId, fromName, mediaType }) => {
+    if (!callId || !fromId) return;
+    const state = get();
+    if (state.activeCall) {
+      socket.emit('call:reject', { callId, reason: 'Busy' });
+      return;
+    }
+
+    const isVideo = mediaType === 'video';
+    set({
+      activeCall: {
+        callId,
+        peerId: fromId,
+        peerName: fromName || 'Participant',
+        direction: 'incoming',
+        mediaType: isVideo ? 'video' : 'audio',
+        status: 'ringing',
+        startedAt: Date.now(),
+        connectedAt: null,
+        localMic: true,
+        localCam: isVideo,
+        remoteMic: true,
+        remoteCam: isVideo,
+        screenSharing: false,
+        remoteScreenSharing: false,
+        isMinimized: false,
+        facingMode: 'user',
+        mediaVersion: 0,
+        error: null,
+      },
+    });
+
+    if (state.soundEnabled) {
+      startIncomingRing();
+    }
+
+    clearCallRingTimer();
+    callRingTimer = setTimeout(() => {
+      const curr = get().activeCall;
+      if (curr?.callId === callId && curr.status === 'ringing') {
+        get().rejectCall('Missed call');
+      }
+    }, CALL_RING_TIMEOUT_MS);
+  },
+
+  acceptCall: async (asVideoOverride) => {
+    const call = get().activeCall;
+    if (!call || call.direction !== 'incoming' || call.status !== 'ringing') {
+      return;
+    }
+
+    clearCallRingTimer();
+    stopAllRings();
+
+    const wantVideo =
+      typeof asVideoOverride === 'boolean'
+        ? asVideoOverride
+        : call.mediaType === 'video';
+
+    const media = await acquireLocalMedia({ video: wantVideo, facingMode: 'user' });
+    if (!media.ok) {
+      get().setSendError(media.error || 'Could not access microphone/camera.');
+      socket.emit('call:reject', { callId: call.callId, reason: 'No mic/camera' });
+      set({ activeCall: null });
+      return;
+    }
+    if (media.warning) {
+      get().showToast(media.warning, 'info');
+    }
+
+    const effectiveVideo = media.hasVideo;
+    createCallSession({
+      callId: call.callId,
+      peerId: call.peerId,
+      role: 'callee',
+      localStream: media.stream,
+      facingMode: 'user',
+      emitSignal: emitCallSignal,
+      onRemoteStream: () => {
+        set((curr) =>
+          curr.activeCall?.callId === call.callId
+            ? {
+                activeCall: {
+                  ...curr.activeCall,
+                  mediaVersion: (curr.activeCall.mediaVersion || 0) + 1,
+                },
+              }
+            : curr
+        );
+      },
+      onConnectionState: (connState, errMsg) => {
+        set((curr) => {
+          if (curr.activeCall?.callId !== call.callId) return curr;
+          if (connState === 'connected') {
+            return {
+              activeCall: {
+                ...curr.activeCall,
+                status: 'connected',
+                connectedAt: curr.activeCall.connectedAt || Date.now(),
+                error: null,
+              },
+            };
+          }
+          if (connState === 'reconnecting') {
+            return {
+              activeCall: {
+                ...curr.activeCall,
+                status: 'reconnecting',
+              },
+            };
+          }
+          return curr;
+        });
+        if (connState === 'failed') {
+          get().endCall(errMsg || 'Connection failed');
+        }
+      },
+      onScreenShareEnded: () => {
+        set((curr) => {
+          if (curr.activeCall?.callId !== call.callId) return curr;
+          const next = {
+            ...curr.activeCall,
+            screenSharing: false,
+            mediaVersion: (curr.activeCall.mediaVersion || 0) + 1,
+          };
+          emitCallMediaState(next);
+          return { activeCall: next };
+        });
+      },
+    });
+
+    const updatedCall = {
+      ...call,
+      mediaType: effectiveVideo || call.mediaType === 'video' ? 'video' : 'audio',
+      status: 'connecting',
+      localMic: true,
+      localCam: effectiveVideo,
+      mediaVersion: 1,
+    };
+    set({ activeCall: updatedCall });
+
+    socket.emit('call:accept', { callId: call.callId }, (ack) => {
+      if (!ack?.ok) {
+        stopCallSession();
+        set({ activeCall: null });
+        get().showToast(ack?.error || 'Call ended.', 'info');
+        return;
+      }
+      emitCallMediaState(updatedCall);
+    });
+  },
+
+  rejectCall: (reason = 'Declined') => {
+    const call = get().activeCall;
+    if (!call) return;
+    clearCallRingTimer();
+    stopAllRings();
+    stopCallSession();
+    if (socket.connected) {
+      socket.emit('call:reject', { callId: call.callId, reason });
+    }
+    set({ activeCall: null });
+  },
+
+  endCall: (reason = 'Ended') => {
+    const call = get().activeCall;
+    clearCallRingTimer();
+    stopAllRings();
+    stopCallSession();
+    if (!call) return;
+
+    if (socket.connected && call.status !== 'ended') {
+      socket.emit('call:end', { callId: call.callId, reason });
+    }
+    if (get().soundEnabled && call.status !== 'calling') {
+      playCallEndSound();
+    }
+    set({ activeCall: null });
+    if (reason && reason !== 'Ended') {
+      get().showToast(`Call ended: ${reason}`, 'info');
+    }
+  },
+
+  handleCallAccepted: ({ callId }) => {
+    const call = get().activeCall;
+    if (!call || call.callId !== callId) return;
+    clearCallRingTimer();
+    stopAllRings();
+    set((curr) =>
+      curr.activeCall?.callId === callId
+        ? { activeCall: { ...curr.activeCall, status: 'connecting' } }
+        : curr
+    );
+    emitCallMediaState(call);
+    createAndSendCallOffer(callId);
+  },
+
+  handleCallRejected: ({ callId, reason }) => {
+    const call = get().activeCall;
+    if (!call || call.callId !== callId) return;
+    clearCallRingTimer();
+    stopAllRings();
+    stopCallSession();
+    if (get().soundEnabled) {
+      playCallEndSound();
+    }
+    set({ activeCall: null });
+    get().showToast(
+      reason === 'Busy'
+        ? `${call.peerName} is busy on another call.`
+        : `${call.peerName} declined the call.`,
+      'info'
+    );
+  },
+
+  handleCallEnded: ({ callId, reason }) => {
+    const call = get().activeCall;
+    if (!call || (callId && call.callId !== callId)) return;
+    clearCallRingTimer();
+    stopAllRings();
+    stopCallSession();
+    if (get().soundEnabled) {
+      playCallEndSound();
+    }
+    set({ activeCall: null });
+    get().showToast(
+      reason && reason !== 'Ended' ? `Call ended: ${reason}` : 'Call ended.',
+      'info'
+    );
+  },
+
+  handleCallSignal: ({ callId, signal }) => {
+    const call = get().activeCall;
+    if (!call || call.callId !== callId || !signal) return;
+    handleIncomingCallSignal(callId, signal);
+  },
+
+  handleCallMediaState: ({ callId, micEnabled, camEnabled, screenSharing }) => {
+    set((curr) => {
+      if (curr.activeCall?.callId !== callId) return curr;
+      return {
+        activeCall: {
+          ...curr.activeCall,
+          remoteMic: Boolean(micEnabled),
+          remoteCam: Boolean(camEnabled),
+          remoteScreenSharing: Boolean(screenSharing),
+          mediaType:
+            camEnabled || screenSharing ? 'video' : curr.activeCall.mediaType,
+        },
+      };
+    });
+  },
+
+  toggleCallMic: () => {
+    const call = get().activeCall;
+    if (!call) return;
+    const nextMic = !call.localMic;
+    setLocalMicEnabled(nextMic);
+    const updated = { ...call, localMic: nextMic };
+    set({ activeCall: updated });
+    emitCallMediaState(updated);
+  },
+
+  toggleCallCamera: async () => {
+    const call = get().activeCall;
+    if (!call) return;
+    const nextCam = !call.localCam;
+    const res = await setLocalCameraEnabled(nextCam);
+    if (!res.ok) {
+      if (res.error) get().setSendError(res.error);
+      return;
+    }
+    const updated = {
+      ...call,
+      localCam: res.enabled,
+      mediaType: res.enabled ? 'video' : call.mediaType,
+      mediaVersion: res.streamUpdated
+        ? (call.mediaVersion || 0) + 1
+        : call.mediaVersion,
+    };
+    set({ activeCall: updated });
+    emitCallMediaState(updated);
+  },
+
+  flipCallCamera: async () => {
+    const call = get().activeCall;
+    if (!call || !call.localCam || call.screenSharing) return;
+    const res = await flipLocalCamera();
+    if (!res.ok) {
+      if (res.error) get().showToast(res.error, 'info');
+      return;
+    }
+    set((curr) =>
+      curr.activeCall?.callId === call.callId
+        ? {
+            activeCall: {
+              ...curr.activeCall,
+              facingMode: res.facingMode,
+              mediaVersion: (curr.activeCall.mediaVersion || 0) + 1,
+            },
+          }
+        : curr
+    );
+  },
+
+  toggleCallScreenShare: async () => {
+    const call = get().activeCall;
+    if (!call) return;
+
+    if (call.screenSharing) {
+      await stopScreenShare();
+      return;
+    }
+
+    const res = await startScreenShare();
+    if (!res.ok) {
+      if (res.error) get().showToast(res.error, 'info');
+      return;
+    }
+    const updated = {
+      ...call,
+      screenSharing: true,
+      mediaType: 'video',
+      mediaVersion: (call.mediaVersion || 0) + 1,
+    };
+    set({ activeCall: updated });
+    emitCallMediaState(updated);
+  },
+
+  toggleCallMinimized: () =>
+    set((curr) =>
+      curr.activeCall
+        ? {
+            activeCall: {
+              ...curr.activeCall,
+              isMinimized: !curr.activeCall.isMinimized,
+            },
+          }
+        : curr
+    ),
 }));

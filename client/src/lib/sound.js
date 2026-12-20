@@ -59,3 +59,57 @@ export function playSubtlePop() {
   }
 }
 
+let ringInterval = null;
+
+export function stopAllRings() {
+  if (ringInterval) {
+    clearInterval(ringInterval);
+    ringInterval = null;
+  }
+}
+
+export function startIncomingRing() {
+  stopAllRings();
+  const chime = () => {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      playTone(ctx, 523.25, 0, 0.18, 0.045); // C5
+      playTone(ctx, 659.25, 0.16, 0.22, 0.045); // E5
+      playTone(ctx, 783.99, 0.34, 0.28, 0.04); // G5
+    } catch {
+      // Ignore autoplay blocks
+    }
+  };
+  chime();
+  ringInterval = setInterval(chime, 2400);
+}
+
+export function startOutgoingRing() {
+  stopAllRings();
+  const chime = () => {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      playTone(ctx, 440, 0, 0.45, 0.025); // Soft A4 ringback
+      playTone(ctx, 480, 0, 0.45, 0.02);
+    } catch {
+      // Ignore autoplay blocks
+    }
+  };
+  chime();
+  ringInterval = setInterval(chime, 2800);
+}
+
+export function playCallEndSound() {
+  stopAllRings();
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    playTone(ctx, 440, 0, 0.14, 0.03);
+    playTone(ctx, 329.63, 0.12, 0.2, 0.028);
+  } catch {
+    // Ignore
+  }
+}
+
