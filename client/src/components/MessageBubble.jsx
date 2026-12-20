@@ -200,7 +200,9 @@ export default function MessageBubble({
   const [copied, setCopied] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [touchActionsOpen, setTouchActionsOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const copyTimerRef = useRef(null);
+  const confirmDeleteTimerRef = useRef(null);
   const rowRef = useRef(null);
   const pickerRef = useRef(null);
   const swipeTrackRef = useRef(null);
@@ -231,18 +233,30 @@ export default function MessageBubble({
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
+      if (confirmDeleteTimerRef.current) {
+        clearTimeout(confirmDeleteTimerRef.current);
+      }
       if (swipeClickGuardTimerRef.current) {
         clearTimeout(swipeClickGuardTimerRef.current);
       }
     };
   }, []);
 
+  const resetConfirmDelete = () => {
+    setConfirmDelete(false);
+    if (confirmDeleteTimerRef.current) {
+      clearTimeout(confirmDeleteTimerRef.current);
+      confirmDeleteTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
-    if (!pickerOpen && !touchActionsOpen) return;
+    if (!pickerOpen && !touchActionsOpen && !confirmDelete) return;
     const handleOutside = (e) => {
       if (rowRef.current && !rowRef.current.contains(e.target)) {
         setPickerOpen(false);
         setTouchActionsOpen(false);
+        resetConfirmDelete();
       } else if (
         pickerOpen &&
         pickerRef.current &&
@@ -257,6 +271,7 @@ export default function MessageBubble({
         e.stopPropagation();
         setPickerOpen(false);
         setTouchActionsOpen(false);
+        resetConfirmDelete();
       }
     };
     document.addEventListener('pointerdown', handleOutside);
@@ -265,7 +280,7 @@ export default function MessageBubble({
       document.removeEventListener('pointerdown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [pickerOpen, touchActionsOpen]);
+  }, [pickerOpen, touchActionsOpen, confirmDelete]);
 
   // Ephemeral system event pill (e.g., "Sam joined")
   if (message.kind === 'system') {
@@ -424,6 +439,7 @@ export default function MessageBubble({
     }
 
     if (shouldReply) {
+      resetConfirmDelete();
       setTouchActionsOpen(false);
       setPickerOpen(false);
       setReplyingTo(chatId, message);
@@ -455,7 +471,10 @@ export default function MessageBubble({
     if (window.matchMedia?.('(hover: hover)').matches) return;
     setTouchActionsOpen((prev) => {
       const next = !prev;
-      if (!next) setPickerOpen(false);
+      if (!next) {
+        setPickerOpen(false);
+        resetConfirmDelete();
+      }
       return next;
     });
   };
@@ -534,17 +553,36 @@ export default function MessageBubble({
         <button
           type="button"
           onClick={() => {
-            deleteMessage(chatId, message.id);
+            if (!confirmDelete) {
+              setConfirmDelete(true);
+              if (confirmDeleteTimerRef.current) {
+                clearTimeout(confirmDeleteTimerRef.current);
+              }
+              confirmDeleteTimerRef.current = setTimeout(() => {
+                setConfirmDelete(false);
+                confirmDeleteTimerRef.current = null;
+              }, 3500);
+              return;
+            }
+            resetConfirmDelete();
             setTouchActionsOpen(false);
             setPickerOpen(false);
+            deleteMessage(chatId, message.id);
           }}
-          aria-label="Delete message"
-          title="Delete"
-          className={`inline-flex items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[#DF2616] dark:hover:text-[#F87171] hover:bg-[#FEF2F2] dark:hover:bg-[#2C1515] transition-colors cursor-pointer ${
-            isMobileBar ? 'h-9 w-9' : 'h-6 w-6'
+          aria-label={confirmDelete ? 'Confirm delete message' : 'Delete message'}
+          title={confirmDelete ? 'Click again to delete' : 'Delete'}
+          className={`inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 rounded-full transition-colors cursor-pointer ${
+            confirmDelete
+              ? isMobileBar
+                ? 'h-9 px-3 bg-[#DF2616] text-white text-xs font-medium'
+                : 'h-6 px-2 bg-[#DF2616] text-white text-[11px] font-medium'
+              : isMobileBar
+                ? 'h-9 w-9 text-[var(--color-text-muted)] hover:text-[#DF2616] dark:hover:text-[#F87171] hover:bg-[#FEF2F2] dark:hover:bg-[#2C1515]'
+                : 'h-6 w-6 text-[var(--color-text-muted)] hover:text-[#DF2616] dark:hover:text-[#F87171] hover:bg-[#FEF2F2] dark:hover:bg-[#2C1515]'
           }`}
         >
           <Trash2 size={isMobileBar ? 15 : 12} strokeWidth={1.75} />
+          {confirmDelete && <span>Delete?</span>}
         </button>
       )}
     </>
@@ -554,7 +592,7 @@ export default function MessageBubble({
     <div
       ref={pickerRef}
       className={`hidden [@media(hover:hover)]:flex relative shrink-0 items-center gap-0.5 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)]/95 p-0.5 backdrop-blur-sm transition-opacity ${
-        pickerOpen || copied
+        pickerOpen || copied || confirmDelete
           ? 'opacity-100 pointer-events-auto'
           : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
       }`}
@@ -623,7 +661,7 @@ export default function MessageBubble({
       {/* Action buttons row (reply, copy, edit, delete) */}
       <div
         style={{ boxShadow: 'var(--shadow-card)' }}
-        className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] px-1.5 py-0.5"
+        className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] px-1.5 py-0.5 max-w-[calc(100vw-2rem)]"
       >
         {renderActionButtons(true)}
       </div>
