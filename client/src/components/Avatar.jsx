@@ -65,8 +65,9 @@ export default function Avatar({
   title,
 }) {
   const displayName = typeof name === 'string' ? name.trim() : '';
-  const effectiveSeed = (seed || displayName).trim().toLowerCase();
-  const initial = displayName ? displayName.charAt(0).toUpperCase() : '?';
+  const seedCandidate = typeof seed === 'string' ? seed.trim() : '';
+  const effectiveSeed = (seedCandidate || displayName).trim().toLowerCase();
+  const initial = displayName ? Array.from(displayName)[0].toUpperCase() : '?';
   const url = effectiveSeed ? getAvatarUrl(effectiveSeed) : null;
 
   const imgRef = useRef(null);
