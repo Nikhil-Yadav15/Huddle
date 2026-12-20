@@ -9,6 +9,7 @@ import {
 import { copyTextToClipboard } from '../lib/clipboard.js';
 import { useChatStore } from '../store/useChatStore.js';
 import AppearanceMenu from './AppearanceMenu.jsx';
+import Avatar from './Avatar.jsx';
 import HuddleMark from './HuddleMark.jsx';
 
 export default function WorkspaceHeader({
@@ -17,6 +18,8 @@ export default function WorkspaceHeader({
   searchInputRef,
 }) {
   const me = useChatStore((s) => s.me);
+  const avatarSeed = useChatStore((s) => s.avatarSeed);
+  const shuffleAvatar = useChatStore((s) => s.shuffleAvatar);
   const myStatus = useChatStore((s) => s.myStatus);
   const unreadCounts = useChatStore((s) => s.unreadCounts);
   const connectionStatus = useChatStore((s) => s.connectionStatus);
@@ -49,36 +52,38 @@ export default function WorkspaceHeader({
     }, 1400);
   };
 
-  const initial = me?.name?.charAt(0).toUpperCase() || '?';
-  const statusDotClass =
+  const avatarStatus =
     connectionStatus === 'connected'
       ? myStatus === 'away'
-        ? 'bg-[var(--color-status-warn)]'
-        : 'bg-[var(--color-status-online)]'
+        ? 'away'
+        : 'online'
       : connectionStatus === 'reconnecting'
-        ? 'bg-[var(--color-status-warn)] animate-pulse'
-        : 'bg-[var(--color-status-error)]';
+        ? 'reconnecting'
+        : 'offline';
 
   return (
     <header className="relative z-30 shrink-0 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.625rem,env(safe-area-inset-top))] md:pt-2.5 sm:px-5 pb-2.5 flex flex-wrap items-center justify-between gap-2.5">
-      {/* Left: Avatar + Hi, <Name> + copyable ID */}
+      {/* Left: Clickable Avatar (shuffle) + Hi, <Name> + copyable ID */}
       <div className="flex items-center gap-3 min-w-0">
-        <div
-          title={
-            connectionStatus === 'connected'
-              ? 'Connected'
-              : connectionStatus === 'reconnecting'
-                ? 'Reconnecting…'
-                : 'Offline'
-          }
-          className="relative shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] font-display text-sm font-semibold text-[var(--color-accent-on-subtle)]"
+        <button
+          type="button"
+          onClick={() => {
+            shuffleAvatar();
+            showToast('Avatar shuffled!', 'info');
+          }}
+          aria-label="Shuffle your avatar"
+          title="Click to shuffle your avatar"
+          className="group relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus-ring)] active:scale-95 transition-transform cursor-pointer"
         >
-          {initial}
-          <span
-            aria-hidden="true"
-            className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--color-surface)] ${statusDotClass}`}
+          <Avatar
+            name={me?.name || ''}
+            seed={avatarSeed || me?.avatarSeed || me?.name || ''}
+            sizeClass="h-9 w-9"
+            textClass="text-sm"
+            status={avatarStatus}
+            statusRingClass="ring-[var(--color-surface)]"
           />
-        </div>
+        </button>
 
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">

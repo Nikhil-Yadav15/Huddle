@@ -43,6 +43,37 @@ const ACCENT_STORAGE_KEY = 'huddle-accent';
 const WALLPAPER_STORAGE_KEY = 'huddle-wallpaper';
 const SOUND_STORAGE_KEY = 'huddle-sound';
 const LAST_NAME_STORAGE_KEY = 'huddle-last-name';
+const AVATAR_SEED_STORAGE_KEY = 'huddle-avatar-seed';
+
+function getInitialAvatarSeed() {
+  if (typeof window === 'undefined') return '';
+  try {
+    const saved = window.localStorage.getItem(AVATAR_SEED_STORAGE_KEY) || '';
+    return /^[a-zA-Z0-9_-]{1,48}$/.test(saved) ? saved : '';
+  } catch {
+    return '';
+  }
+}
+
+function saveAvatarSeed(seed) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (seed) {
+      window.localStorage.setItem(AVATAR_SEED_STORAGE_KEY, seed);
+    } else {
+      window.localStorage.removeItem(AVATAR_SEED_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function generateAvatarSeed() {
+  if (globalThis.crypto?.randomUUID) {
+    return `av-${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  }
+  return `av-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 const VALID_ACCENTS = new Set(['emerald', 'ocean', 'amber', 'rose', 'slate']);
 const VALID_WALLPAPERS = new Set(['dots', 'grid', 'aurora', 'clean']);
@@ -385,6 +416,7 @@ function mergeDepartedPeers({
       nextDeparted[prevPeer.id] = {
         id: prevPeer.id,
         name: prevPeer.name,
+        ...(prevPeer.avatarSeed ? { avatarSeed: prevPeer.avatarSeed } : {}),
         leftAt: Date.now(),
       };
     }
@@ -427,6 +459,7 @@ export const useChatStore = create((set, get) => ({
   theme: initialTheme,
   accent: initialAccent,
   wallpaper: initialWallpaper,
+  avatarSeed: getInitialAvatarSeed(),
   myStatus: 'online',
   soundEnabled: getInitialSoundEnabled(),
   me: null,
@@ -466,6 +499,19 @@ export const useChatStore = create((set, get) => ({
     const safe = VALID_WALLPAPERS.has(wallpaper) ? wallpaper : 'dots';
     applyWallpaperToDom(safe, true);
     set({ wallpaper: safe });
+  },
+
+  shuffleAvatar: () => {
+    const nextSeed = generateAvatarSeed();
+    saveAvatarSeed(nextSeed);
+    set((state) => ({
+      avatarSeed: nextSeed,
+      me: state.me ? { ...state.me, avatarSeed: nextSeed } : state.me,
+    }));
+    if (socket.connected && get().me) {
+      socket.emit('profile:avatar', { avatarSeed: nextSeed });
+    }
+    return nextSeed;
   },
 
   setPresenceStatus: (status) => {
@@ -835,7 +881,7 @@ export const useChatStore = create((set, get) => ({
       connectionStatus: socket.connected ? 'connected' : 'connecting',
     });
 
-    connectAndJoin(trimmed, useChatStore);
+    connectAndJoin(trimmed, useChatStore, get().avatarSeed);
   },
 
   reconnectWorkspace: () => {
@@ -845,7 +891,7 @@ export const useChatStore = create((set, get) => ({
       isJoining: true,
       connectionStatus: socket.connected ? 'connected' : 'connecting',
     });
-    connectAndJoin(name, useChatStore);
+    connectAndJoin(name, useChatStore, get().avatarSeed);
   },
 
   leaveWorkspace: () => {

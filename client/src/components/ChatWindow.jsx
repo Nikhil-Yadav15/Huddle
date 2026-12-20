@@ -25,6 +25,7 @@ import { formatDateSeparator, getDateKey } from '../lib/formatters.js';
 import { formatBytes } from '../lib/webrtcTransfer.js';
 import { useChatStore } from '../store/useChatStore.js';
 import AppearanceMenu from './AppearanceMenu.jsx';
+import Avatar from './Avatar.jsx';
 import FormattingToolbar from './FormattingToolbar.jsx';
 import ImageLightbox from './ImageLightbox.jsx';
 import MessageBubble from './MessageBubble.jsx';
@@ -587,19 +588,21 @@ export default function ChatWindow() {
               <Users size={16} strokeWidth={1.75} />
             </span>
           ) : (
-            <span className="relative shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] font-display text-xs font-semibold text-[var(--color-text-body)]">
-              {chatTitle.charAt(0).toUpperCase()}
-              {!isDeparted && (
-                <span
-                  aria-hidden="true"
-                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--color-bg)] ${
-                    activePeer?.status === 'away'
-                      ? 'bg-[var(--color-status-warn)]'
-                      : 'bg-[var(--color-status-online)]'
-                  }`}
-                />
-              )}
-            </span>
+            <Avatar
+              name={chatTitle}
+              seed={activePeer?.avatarSeed || departedPeer?.avatarSeed || chatTitle}
+              sizeClass="h-9 w-9"
+              textClass="text-xs"
+              status={
+                isDeparted
+                  ? null
+                  : activePeer?.status === 'away'
+                    ? 'away'
+                    : 'online'
+              }
+              statusRingClass="ring-[var(--color-bg)]"
+              muted={isDeparted}
+            />
           )}
 
           <div className="min-w-0">

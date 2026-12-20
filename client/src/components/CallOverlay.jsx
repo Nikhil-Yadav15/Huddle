@@ -18,6 +18,7 @@ import {
   getRemoteStream,
 } from '../lib/webrtcCall.js';
 import { useChatStore } from '../store/useChatStore.js';
+import Avatar from './Avatar.jsx';
 
 function formatCallDuration(totalSeconds) {
   const sec = Math.max(0, Math.floor(totalSeconds));
@@ -32,6 +33,12 @@ function formatCallDuration(totalSeconds) {
 
 export default function CallOverlay() {
   const activeCall = useChatStore((s) => s.activeCall);
+  const peerAvatarSeed = useChatStore(
+    (s) =>
+      s.activeCall
+        ? s.participants.find((p) => p.id === s.activeCall.peerId)?.avatarSeed || ''
+        : ''
+  );
   const endCall = useChatStore((s) => s.endCall);
   const toggleCallMic = useChatStore((s) => s.toggleCallMic);
   const toggleCallCamera = useChatStore((s) => s.toggleCallCamera);
@@ -122,7 +129,6 @@ export default function CallOverlay() {
 
   if (!isVisible) return null;
 
-  const initial = activeCall.peerName?.charAt(0).toUpperCase() || '?';
   const showRemoteVideo =
     (activeCall.status === 'connected' || activeCall.status === 'reconnecting') &&
     (activeCall.remoteCam || activeCall.remoteScreenSharing);
@@ -161,17 +167,14 @@ export default function CallOverlay() {
             aria-label="Expand call"
             className="flex items-center gap-2 min-w-0 cursor-pointer"
           >
-            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent-border)] font-display text-xs font-semibold text-[var(--color-accent-on-subtle)]">
-              {initial}
-              <span
-                aria-hidden="true"
-                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--color-elevated)] ${
-                  activeCall.status === 'connected'
-                    ? 'bg-[var(--color-status-online)]'
-                    : 'bg-[var(--color-status-warn)] animate-pulse'
-                }`}
-              />
-            </span>
+            <Avatar
+              name={activeCall.peerName || ''}
+              seed={peerAvatarSeed || activeCall.peerName || ''}
+              sizeClass="h-9 w-9"
+              textClass="text-xs"
+              status={activeCall.status === 'connected' ? 'online' : 'reconnecting'}
+              statusRingClass="ring-[var(--color-elevated)]"
+            />
             <div className="min-w-0 text-left pr-1">
               <p className="truncate text-xs font-semibold text-[var(--color-text-primary)] max-w-[110px]">
                 {activeCall.peerName}
@@ -304,9 +307,13 @@ export default function CallOverlay() {
                       />
                     </>
                   )}
-                  <span className="relative flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border-2 border-[var(--color-accent)]/50 bg-[#14231B] font-display text-4xl sm:text-5xl font-semibold text-white shadow-2xl">
-                    {initial}
-                  </span>
+                  <Avatar
+                    name={activeCall.peerName || ''}
+                    seed={peerAvatarSeed || activeCall.peerName || ''}
+                    sizeClass="h-28 w-28 sm:h-32 sm:w-32"
+                    textClass="text-4xl sm:text-5xl"
+                    className="shadow-2xl ring-2 ring-[var(--color-accent)]/50"
+                  />
                 </div>
 
                 <div className="space-y-1">

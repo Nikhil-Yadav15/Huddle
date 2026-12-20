@@ -2,22 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Link2, Lock, Trash2, Users } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
 import { useChatStore } from '../store/useChatStore.js';
-
-const AVATAR_TONES = [
-  'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border-[var(--color-accent-border)]',
-  'bg-[#F0F9FF] text-[#075985] border-[#BAE6FD] dark:bg-[#132330] dark:text-[#7DD3FC] dark:border-[#1E3B52]',
-  'bg-[#FEF9EC] text-[#854D0E] border-[#FDE68A] dark:bg-[#2A2210] dark:text-[#FCD34D] dark:border-[#5C4716]',
-  'bg-[var(--color-surface)] text-[var(--color-text-body)] border-[var(--color-border)] dark:bg-[var(--color-elevated)]',
-];
-
-function getAvatarTone(id) {
-  if (!id) return AVATAR_TONES[3];
-  let sum = 0;
-  for (let i = 0; i < id.length; i += 1) {
-    sum = (sum + id.charCodeAt(i)) % AVATAR_TONES.length;
-  }
-  return AVATAR_TONES[sum];
-}
+import Avatar from './Avatar.jsx';
 
 function getLastMessagePreview(messages, myId) {
   if (!messages || messages.length === 0) return null;
@@ -353,7 +338,6 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                 const peerDraft = !isActive
                   ? (draftsByChat[peer.id] || '').trim()
                   : '';
-                const initial = peer.name.charAt(0).toUpperCase() || '?';
                 const preview = getLastMessagePreview(
                   messagesByChat[peer.id],
                   me?.id
@@ -382,21 +366,14 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                       )}
 
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span
-                          className={`relative shrink-0 flex items-center justify-center h-9 w-9 rounded-full border font-display text-xs font-semibold ${getAvatarTone(
-                            peer.id
-                          )}`}
-                        >
-                          {initial}
-                          <span
-                            aria-hidden="true"
-                            className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--color-bg)] ${
-                              peer.status === 'away'
-                                ? 'bg-[var(--color-status-warn)]'
-                                : 'bg-[var(--color-status-online)]'
-                            }`}
-                          />
-                        </span>
+                        <Avatar
+                          name={peer.name}
+                          seed={peer.avatarSeed || peer.name}
+                          sizeClass="h-9 w-9"
+                          textClass="text-xs"
+                          status={peer.status === 'away' ? 'away' : 'online'}
+                          statusRingClass="ring-[var(--color-bg)]"
+                        />
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
@@ -479,7 +456,6 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
               {filteredDeparted.map((peer) => {
                 const isActive = activeChatId === peer.id;
                 const unread = unreadCounts[peer.id] || 0;
-                const initial = peer.name.charAt(0).toUpperCase() || '?';
                 const preview = getLastMessagePreview(
                   messagesByChat[peer.id],
                   me?.id
@@ -509,9 +485,13 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className="shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] font-display text-xs font-semibold text-[var(--color-text-muted)]">
-                          {initial}
-                        </span>
+                        <Avatar
+                          name={peer.name}
+                          seed={peer.avatarSeed || peer.name}
+                          sizeClass="h-9 w-9"
+                          textClass="text-xs"
+                          muted
+                        />
 
                         <div className="min-w-0 flex-1">
                           <div className="text-sm font-medium truncate">

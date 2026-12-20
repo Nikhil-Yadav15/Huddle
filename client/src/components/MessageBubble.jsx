@@ -17,28 +17,13 @@ import {
   tokenizeInline,
 } from '../lib/formatters.js';
 import { useChatStore } from '../store/useChatStore.js';
+import Avatar from './Avatar.jsx';
 import FileMessageCard from './FileMessageCard.jsx';
 import LinkPreviewCard from './LinkPreviewCard.jsx';
 
 const SWIPE_REPLY_THRESHOLD = 56;
 const SWIPE_MAX_OFFSET = 76;
 const SWIPE_EDGE_GUARD = 24;
-
-const AVATAR_TONES = [
-  'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border-[var(--color-accent-border)]',
-  'bg-[#F0F9FF] text-[#075985] border-[#BAE6FD] dark:bg-[#132330] dark:text-[#7DD3FC] dark:border-[#1E3B52]',
-  'bg-[#FEF9EC] text-[#854D0E] border-[#FDE68A] dark:bg-[#2A2210] dark:text-[#FCD34D] dark:border-[#5C4716]',
-  'bg-[var(--color-surface)] text-[var(--color-text-body)] border-[var(--color-border)] dark:bg-[var(--color-elevated)]',
-];
-
-function getAvatarTone(id) {
-  if (!id) return AVATAR_TONES[3];
-  let sum = 0;
-  for (let i = 0; i < id.length; i += 1) {
-    sum = (sum + id.charCodeAt(i)) % AVATAR_TONES.length;
-  }
-  return AVATAR_TONES[sum];
-}
 
 function renderHighlightedText(text, searchQuery, isActiveMatch) {
   if (!searchQuery || !text) return text;
@@ -220,6 +205,12 @@ export default function MessageBubble({
   const swipeClickGuardTimerRef = useRef(null);
 
   const meId = useChatStore((s) => s.me?.id);
+  const senderAvatarSeed = useChatStore(
+    (s) =>
+      s.participants.find((p) => p.id === message.fromId)?.avatarSeed ||
+      s.departedPeers[message.fromId]?.avatarSeed ||
+      ''
+  );
   const respondToFileOffer = useChatStore((s) => s.respondToFileOffer);
   const cancelFileTransfer = useChatStore((s) => s.cancelFileTransfer);
   const setReplyingTo = useChatStore((s) => s.setReplyingTo);
@@ -863,14 +854,13 @@ export default function MessageBubble({
         {showSenderName && !isOwn && (
           <div className="w-7 shrink-0">
             {isGroupedEnd && (
-              <span
+              <Avatar
+                name={message.fromName || ''}
+                seed={senderAvatarSeed || message.fromName || ''}
+                sizeClass="h-7 w-7"
+                textClass="text-[11px]"
                 title={message.fromName}
-                className={`flex h-7 w-7 items-center justify-center rounded-full border font-display text-[11px] font-semibold ${getAvatarTone(
-                  message.fromId
-                )}`}
-              >
-                {message.fromName?.charAt(0).toUpperCase() || '?'}
-              </span>
+              />
             )}
           </div>
         )}

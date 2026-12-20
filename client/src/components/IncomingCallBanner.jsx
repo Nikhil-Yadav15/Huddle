@@ -1,8 +1,15 @@
 import { Phone, PhoneOff, Video } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore.js';
+import Avatar from './Avatar.jsx';
 
 export default function IncomingCallBanner() {
   const activeCall = useChatStore((s) => s.activeCall);
+  const peerAvatarSeed = useChatStore(
+    (s) =>
+      s.activeCall
+        ? s.participants.find((p) => p.id === s.activeCall.peerId)?.avatarSeed || ''
+        : ''
+  );
   const acceptCall = useChatStore((s) => s.acceptCall);
   const rejectCall = useChatStore((s) => s.rejectCall);
 
@@ -15,7 +22,6 @@ export default function IncomingCallBanner() {
   }
 
   const isVideo = activeCall.mediaType === 'video';
-  const initial = activeCall.peerName?.charAt(0).toUpperCase() || '?';
 
   return (
     <div
@@ -32,9 +38,12 @@ export default function IncomingCallBanner() {
             aria-hidden="true"
             className="absolute -inset-1 rounded-full bg-[var(--color-accent)]/25 animate-ping"
           />
-          <span className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] font-display text-base font-semibold text-[var(--color-accent-on-subtle)]">
-            {initial}
-          </span>
+          <Avatar
+            name={activeCall.peerName || ''}
+            seed={peerAvatarSeed || activeCall.peerName || ''}
+            sizeClass="h-11 w-11"
+            textClass="text-base"
+          />
         </div>
 
         <div className="min-w-0 flex-1">

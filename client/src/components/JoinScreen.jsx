@@ -13,14 +13,37 @@ import { getSavedNickname, useChatStore } from '../store/useChatStore.js';
 import { SERVER_URL } from '../lib/socket.js';
 import InteractivePreviewCard from './InteractivePreviewCard.jsx';
 import AppearanceMenu from './AppearanceMenu.jsx';
+import Avatar from './Avatar.jsx';
 import HuddleMark from './HuddleMark.jsx';
 
 export default function JoinScreen() {
+  const savedAvatarSeed = useChatStore((s) => s.avatarSeed);
+  const shuffleAvatar = useChatStore((s) => s.shuffleAvatar);
   const [name, setName] = useState(() => getSavedNickname());
+  const [previewSeed, setPreviewSeed] = useState(
+    () => savedAvatarSeed || getSavedNickname().trim()
+  );
   const [spotlight, setSpotlight] = useState({ x: 50, y: 50, active: false });
   const [serverHealth, setServerHealth] = useState('checking');
   const [onlineCount, setOnlineCount] = useState(null);
   const cardRef = useRef(null);
+
+  // Keep preview synced if user hasn't picked a custom shuffled seed yet
+  useEffect(() => {
+    if (savedAvatarSeed) {
+      setPreviewSeed(savedAvatarSeed);
+      return undefined;
+    }
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setPreviewSeed('');
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setPreviewSeed(trimmed);
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [name, savedAvatarSeed]);
 
   const isJoining = useChatStore((s) => s.isJoining);
   const joinError = useChatStore((s) => s.joinError);
@@ -287,12 +310,30 @@ export default function JoinScreen() {
                       Your nickname
                     </label>
                     <div className="flex items-center gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className="shrink-0 flex items-center justify-center h-10 w-10 rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] font-display text-sm font-semibold text-[var(--color-accent-on-subtle)]"
+                      <button
+                        type="button"
+                        disabled={isJoining}
+                        onClick={() => {
+                          const next = shuffleAvatar();
+                          setPreviewSeed(next);
+                        }}
+                        aria-label="Shuffle avatar face"
+                        title="Click to shuffle avatar"
+                        className="group relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus-ring)] disabled:opacity-60 cursor-pointer"
                       >
-                        {name.trim().charAt(0).toUpperCase() || '?'}
-                      </span>
+                        <Avatar
+                          name={name.trim()}
+                          seed={previewSeed}
+                          sizeClass="h-10 w-10"
+                          textClass="text-sm"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="absolute -bottom-0.5 -right-0.5 inline-flex h-4.5 w-4.5 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-elevated)] text-[var(--color-text-muted)] group-hover:text-[var(--color-accent)] group-hover:border-[var(--color-accent-border)] shadow-xs transition-colors"
+                        >
+                          <RefreshCw size={9} strokeWidth={2.5} />
+                        </span>
+                      </button>
                       <input
                         id="display-name"
                         name="displayName"
@@ -316,7 +357,9 @@ export default function JoinScreen() {
                         type="button"
                         disabled={isJoining}
                         onClick={() => {
-                          setName(generateRandomNickname());
+                          const randomName = generateRandomNickname();
+                          setName(randomName);
+                          setPreviewSeed(randomName);
                           if (joinError) clearJoinError();
                         }}
                         aria-label="Generate random nickname"

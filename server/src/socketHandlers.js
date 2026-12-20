@@ -99,6 +99,12 @@ function sanitizeTransferId(raw) {
   return TRANSFER_ID_REGEX.test(raw) ? raw : null;
 }
 
+function sanitizeAvatarSeed(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return /^[a-zA-Z0-9_-]{1,48}$/.test(trimmed) ? trimmed : null;
+}
+
 function sanitizeReason(raw) {
   if (typeof raw !== 'string') return 'Cancelled';
   const cleaned = raw
@@ -224,10 +230,11 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
   }
 
   function getParticipantsList() {
-    return Array.from(participantsById.values(), ({ id, name, status }) => ({
+    return Array.from(participantsById.values(), ({ id, name, status, avatarSeed }) => ({
       id,
       name,
       status: status || 'online',
+      ...(avatarSeed ? { avatarSeed } : {}),
     }));
   }
 
@@ -318,6 +325,7 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
             id: existing.id,
             name: existing.name,
             status: existing.status || 'online',
+            ...(existing.avatarSeed ? { avatarSeed: existing.avatarSeed } : {}),
           },
           participants: getParticipantsList(),
         });
@@ -354,12 +362,19 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
       }
 
       const id = `u-${++nextUserSeq}-${randomUUID().slice(0, 8)}`;
-      const user = { id, name, status: 'online' };
+      const avatarSeed = sanitizeAvatarSeed(payload?.avatarSeed);
+      const user = {
+        id,
+        name,
+        status: 'online',
+        ...(avatarSeed ? { avatarSeed } : {}),
+      };
 
       participantsById.set(id, {
         id,
         name,
         status: 'online',
+        avatarSeed,
         socketId: socket.id,
         joinedAt: Date.now(),
         ip: clientIp,
@@ -828,6 +843,32 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
         name: sender.name,
         status,
       });
+    });
+
+    socket.on('profile:avatar', (payload, ack) => {
+      if (!rateLimiter.consumeTyping(socket.id)) {
+        sendAck(ack, { ok: false, error: 'Too many avatar updates.' });
+        return;
+      }
+      const sender = getSender(socket.id);
+      if (!sender) {
+        sendAck(ack, { ok: false, error: 'You must join first.' });
+        return;
+      }
+
+      const avatarSeed = sanitizeAvatarSeed(payload?.avatarSeed);
+      if (!avatarSeed) {
+        sendAck(ack, { ok: false, error: 'Invalid avatar seed.' });
+        return;
+      }
+      if (sender.avatarSeed === avatarSeed) {
+        sendAck(ack, { ok: true, avatarSeed });
+        return;
+      }
+
+      sender.avatarSeed = avatarSeed;
+      io.to(JOINED_ROOM).emit('participants:update', getParticipantsList());
+      sendAck(ack, { ok: true, avatarSeed });
     });
 
     socket.on('file:offer', (payload, ack) => {

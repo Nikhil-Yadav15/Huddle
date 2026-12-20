@@ -40,7 +40,13 @@ export function initSocketListeners(useChatStore) {
 
     // Auto re-join when reconnecting after an established session
     if (state.joinedName && !state.isJoining) {
-      socket.emit('join', { name: state.joinedName }, (ack) => {
+      socket.emit(
+        'join',
+        {
+          name: state.joinedName,
+          ...(state.avatarSeed ? { avatarSeed: state.avatarSeed } : {}),
+        },
+        (ack) => {
         if (ack?.ok) {
           useChatStore.getState().handleJoinSuccess(ack.user, ack.participants);
           const currentStatus = useChatStore.getState().myStatus;
@@ -183,11 +189,14 @@ export function emitCallSignal(callId, signal) {
 /**
  * Connects (if needed) and emits `join` with the provided display name.
  */
-export function connectAndJoin(name, useChatStore) {
+export function connectAndJoin(name, useChatStore, avatarSeed = '') {
   clearInitialHandlers();
 
   const emitJoin = () => {
-    socket.emit('join', { name }, (ack) => {
+    socket.emit(
+      'join',
+      { name, ...(avatarSeed ? { avatarSeed } : {}) },
+      (ack) => {
       if (ack?.ok) {
         useChatStore.getState().handleJoinSuccess(ack.user, ack.participants);
       } else {
