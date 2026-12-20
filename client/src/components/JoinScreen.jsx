@@ -1,21 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Dices,
   MessageSquare,
   Radio,
+  RefreshCw,
   Users,
 } from 'lucide-react';
-import { useChatStore } from '../store/useChatStore.js';
+import { generateRandomNickname } from '../lib/formatters.js';
+import { getSavedNickname, useChatStore } from '../store/useChatStore.js';
 import { SERVER_URL } from '../lib/socket.js';
 import InteractivePreviewCard from './InteractivePreviewCard.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import HuddleMark from './HuddleMark.jsx';
 
 export default function JoinScreen() {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => getSavedNickname());
   const [spotlight, setSpotlight] = useState({ x: 50, y: 50, active: false });
   const [serverHealth, setServerHealth] = useState('checking');
+  const [onlineCount, setOnlineCount] = useState(null);
   const cardRef = useRef(null);
 
   const isJoining = useChatStore((s) => s.isJoining);
@@ -24,26 +28,36 @@ export default function JoinScreen() {
   const joinWorkspace = useChatStore((s) => s.joinWorkspace);
   const clearJoinError = useChatStore((s) => s.clearJoinError);
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function checkHealth() {
-      try {
-        const res = await fetch(`${SERVER_URL}/health`, {
-          method: 'GET',
-          signal: controller.signal,
-        });
-        setServerHealth(res.ok ? 'online' : 'offline');
-      } catch {
-        if (!controller.signal.aborted) {
-          setServerHealth('offline');
-        }
+  const checkHealth = useCallback(async (signal) => {
+    setServerHealth('checking');
+    try {
+      const res = await fetch(`${SERVER_URL}/health`, {
+        method: 'GET',
+        signal,
+      });
+      if (!res.ok) {
+        setServerHealth('offline');
+        setOnlineCount(null);
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      setServerHealth('online');
+      setOnlineCount(
+        typeof data?.onlineCount === 'number' ? data.onlineCount : null
+      );
+    } catch {
+      if (!signal?.aborted) {
+        setServerHealth('offline');
+        setOnlineCount(null);
       }
     }
-
-    checkHealth();
-    return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    checkHealth(controller.signal);
+    return () => controller.abort();
+  }, [checkHealth]);
 
   const handlePointerMove = (e) => {
     const el = cardRef.current;
@@ -75,7 +89,10 @@ export default function JoinScreen() {
       'bg-[#FEF9EC] text-[#7A5608] border-[#EED691] dark:bg-[#2A2210] dark:text-[#FCD34D] dark:border-[#5C4716]';
     dotClass = 'bg-[#B98713] dark:bg-[#EAB308]';
   } else if (connectionStatus === 'connected' || serverHealth === 'online') {
-    statusLabel = 'Connected';
+    statusLabel =
+      onlineCount !== null && onlineCount > 0
+        ? `${onlineCount} online`
+        : 'Connected';
     statusClasses =
       'bg-[#F2FDF9] text-[#074B36] border-[#B7E4D3] dark:bg-[var(--color-accent-subtle)] dark:text-[var(--color-accent-on-subtle)] dark:border-[var(--color-accent-border)]';
     dotClass = 'bg-[#11924E] dark:bg-[var(--color-status-online)]';
@@ -104,7 +121,7 @@ export default function JoinScreen() {
       />
 
       {/* Top header */}
-      <header className="relative z-10 shrink-0 border-b border-[var(--color-border)] bg-[var(--color-bg)]/90">
+      <header className="relative z-10 shrink-0 pt-[env(safe-area-inset-top)] border-b border-[var(--color-border)] bg-[var(--color-bg)]/90">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <HuddleMark size={28} />
@@ -124,6 +141,17 @@ export default function JoinScreen() {
                 className={`h-1.5 w-1.5 rounded-full ${dotClass}`}
               />
               <span>{statusLabel}</span>
+              {serverHealth === 'offline' && !isJoining && (
+                <button
+                  type="button"
+                  onClick={() => checkHealth()}
+                  aria-label="Retry server connection"
+                  title="Retry connection"
+                  className="ml-0.5 inline-flex items-center hover:opacity-75 cursor-pointer"
+                >
+                  <RefreshCw size={11} strokeWidth={2.2} />
+                </button>
+              )}
             </div>
 
             <ThemeToggle />
@@ -132,7 +160,7 @@ export default function JoinScreen() {
       </header>
 
       {/* Main 2-column landing + join view */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-5 sm:py-8 lg:py-12">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-8 lg:py-12">
         <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-10 items-center">
           {/* Hero + Feature overview + Desktop interactive preview */}
           <div className="lg:col-span-7 space-y-4 sm:space-y-6 contents lg:block">
@@ -270,6 +298,7 @@ export default function JoinScreen() {
                         name="displayName"
                         type="text"
                         autoComplete="nickname"
+                        enterKeyHint="go"
                         autoFocus
                         maxLength={32}
                         value={name}
@@ -281,8 +310,21 @@ export default function JoinScreen() {
                         placeholder="e.g. Dario Karp"
                         aria-invalid={Boolean(joinError)}
                         aria-describedby={joinError ? 'join-error' : 'join-hint'}
-                        className="clean-input flex-1 min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] focus:ring-2 focus:ring-[var(--color-focus-ring)]/25 disabled:bg-[var(--color-surface)] disabled:text-[var(--color-text-muted)]"
+                        className="clean-input flex-1 min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5 text-base sm:text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-border-strong)] focus:border-[var(--color-accent)] focus:ring-2 focus:ring-[var(--color-focus-ring)]/25 disabled:bg-[var(--color-surface)] disabled:text-[var(--color-text-muted)]"
                       />
+                      <button
+                        type="button"
+                        disabled={isJoining}
+                        onClick={() => {
+                          setName(generateRandomNickname());
+                          if (joinError) clearJoinError();
+                        }}
+                        aria-label="Generate random nickname"
+                        title="Random nickname"
+                        className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        <Dices size={16} strokeWidth={1.75} />
+                      </button>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       {joinError ? (

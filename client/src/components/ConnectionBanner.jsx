@@ -16,7 +16,7 @@ export default function ConnectionBanner() {
     <div
       role="status"
       aria-live="polite"
-      className={`shrink-0 border-b px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 ${
+      className={`shrink-0 border-b px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 text-xs font-medium flex items-center justify-center gap-2 ${
         isReconnecting
           ? 'bg-[#FEF9EC] border-[#EED691] text-[#7A5608] dark:bg-[#2A2210] dark:border-[#5C4716] dark:text-[#FCD34D]'
           : 'bg-[#FEF2F2] border-[#F5C2BE] text-[#991B1B] dark:bg-[#2C1515] dark:border-[#5E2323] dark:text-[#FCA5A5]'

@@ -78,14 +78,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/health', (_req, res) => {
-  res.status(200).json({
-    ok: true,
-    status: 'healthy',
-    uptime: process.uptime(),
-  });
-});
-
 const httpServer = http.createServer(app);
 
 const io = new Server(httpServer, {
@@ -103,7 +95,16 @@ const socketRateLimiter = createSocketRateLimiter({
 });
 
 io.use(socketRateLimiter.connectionMiddleware);
-registerSocketHandlers(io, socketRateLimiter, logger);
+const socketHandlers = registerSocketHandlers(io, socketRateLimiter, logger);
+
+app.get('/health', (_req, res) => {
+  res.status(200).json({
+    ok: true,
+    status: 'healthy',
+    uptime: process.uptime(),
+    onlineCount: socketHandlers.getOnlineCount(),
+  });
+});
 
 httpServer.listen(PORT, () => {
   logger.info('BOOT', 'Huddle server ready', {
@@ -116,6 +117,7 @@ httpServer.listen(PORT, () => {
 
 function shutdown(signal) {
   logger.warn('BOOT', `Received ${signal}, shutting down gracefully...`);
+  socketHandlers.cleanup?.();
   io.close(() => {
     httpServer.close(() => {
       logger.info('BOOT', 'Server stopped cleanly');

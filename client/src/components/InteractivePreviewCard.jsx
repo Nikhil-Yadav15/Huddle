@@ -36,7 +36,18 @@ export default function InteractivePreviewCard() {
   // Everyone tab interactive state
   const [everyoneMsgs, setEveryoneMsgs] = useState(INITIAL_EVERYONE_MESSAGES);
   const [samTyping, setSamTyping] = useState(true);
+  const [demoReactions, setDemoReactions] = useState({ '👍': 2, '🔥': 1 });
+  const [myDemoReacted, setMyDemoReacted] = useState({ '🔥': true });
   const everyoneTimerRef = useRef(null);
+
+  const toggleDemoReaction = (emoji) => {
+    const active = Boolean(myDemoReacted[emoji]);
+    setMyDemoReacted((prev) => ({ ...prev, [emoji]: !active }));
+    setDemoReactions((prev) => ({
+      ...prev,
+      [emoji]: Math.max(0, (prev[emoji] || 0) + (active ? -1 : 1)),
+    }));
+  };
 
   // DM tab interactive state
   const [dmReceipt, setDmReceipt] = useState('read'); // 'sent' | 'delivered' | 'read'
@@ -204,7 +215,7 @@ export default function InteractivePreviewCard() {
           </div>
 
           <div className="p-4 dot-grid-bg space-y-2.5">
-            {everyoneMsgs.map((msg) => (
+            {everyoneMsgs.map((msg, idx) => (
               <div
                 key={msg.id}
                 className={`animate-message-enter flex flex-col ${
@@ -225,6 +236,31 @@ export default function InteractivePreviewCard() {
                 >
                   {msg.text}
                 </div>
+                {idx === 0 && (
+                  <div className="mt-1 flex items-center gap-1">
+                    {['👍', '🔥'].map((emoji) => {
+                      const active = Boolean(myDemoReacted[emoji]);
+                      const count = demoReactions[emoji] || 0;
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => toggleDemoReaction(emoji)}
+                          aria-pressed={active}
+                          aria-label={`Toggle ${emoji} reaction`}
+                          className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)]'
+                              : 'border-[var(--color-border)] bg-[var(--color-elevated)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)]'
+                          }`}
+                        >
+                          <span>{emoji}</span>
+                          <span className="font-mono tabular-nums">{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ))}
 

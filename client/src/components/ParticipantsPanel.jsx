@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, Link2, Trash2, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Link2, Lock, Trash2, Users } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard.js';
 import { useChatStore } from '../store/useChatStore.js';
 
@@ -21,21 +21,27 @@ function getAvatarTone(id) {
 
 function getLastMessagePreview(messages, myId) {
   if (!messages || messages.length === 0) return null;
-  const last = messages[messages.length - 1];
-  const prefix = last.fromId === myId ? 'You: ' : '';
-  const body =
-    last.kind === 'file'
-      ? `File: ${last.name}`
-      : last.text.replace(/\s+/g, ' ');
-  return {
-    text: `${prefix}${body}`,
-    time: last.timestamp
-      ? new Date(last.timestamp).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        })
-      : '',
-  };
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const last = messages[i];
+    if (last.kind === 'system') continue;
+    const prefix = last.fromId === myId ? 'You: ' : '';
+    const body = last.deleted
+      ? 'Message deleted'
+      : last.kind === 'file'
+        ? `📎 ${last.name}`
+        : last.text.replace(/\s+/g, ' ');
+    return {
+      text: `${prefix}${body}`,
+      deleted: Boolean(last.deleted),
+      time: last.timestamp
+        ? new Date(last.timestamp).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : '',
+    };
+  }
+  return null;
 }
 
 export default function ParticipantsPanel({ searchQuery = '' }) {
@@ -44,23 +50,64 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
   const departedPeers = useChatStore((s) => s.departedPeers);
   const activeChatId = useChatStore((s) => s.activeChatId);
   const messagesByChat = useChatStore((s) => s.messagesByChat);
+  const lastActivityByChat = useChatStore((s) => s.lastActivityByChat);
   const unreadCounts = useChatStore((s) => s.unreadCounts);
   const typingByChat = useChatStore((s) => s.typingByChat);
+  const draftsByChat = useChatStore((s) => s.draftsByChat);
   const setActiveChat = useChatStore((s) => s.setActiveChat);
   const deleteChat = useChatStore((s) => s.deleteChat);
+  const showToast = useChatStore((s) => s.showToast);
 
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const inviteTimerRef = useRef(null);
+  const confirmTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (inviteTimerRef.current) clearTimeout(inviteTimerRef.current);
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    };
+  }, []);
 
   const handleCopyInvite = async () => {
     if (typeof window === 'undefined') return;
     const ok = await copyTextToClipboard(window.location.href);
     if (!ok) return;
     setCopiedInvite(true);
-    setTimeout(() => setCopiedInvite(false), 1600);
+    showToast('Invite link copied!', 'success');
+    if (inviteTimerRef.current) clearTimeout(inviteTimerRef.current);
+    inviteTimerRef.current = setTimeout(() => {
+      setCopiedInvite(false);
+      inviteTimerRef.current = null;
+    }, 1600);
+  };
+
+  const handleDeleteDeparted = (peer) => {
+    if (confirmDeleteId !== peer.id) {
+      setConfirmDeleteId(peer.id);
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => {
+        setConfirmDeleteId(null);
+        confirmTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    setConfirmDeleteId(null);
+    deleteChat(peer.id);
+    showToast(`Deleted chat with ${peer.name}`, 'info');
   };
 
   const showEveryone = participants.length >= 3;
-  const peers = participants.filter((p) => p.id !== me?.id);
+  const peers = participants
+    .filter((p) => p.id !== me?.id)
+    .sort((a, b) => {
+      const aActivity = lastActivityByChat[a.id] || 0;
+      const bActivity = lastActivityByChat[b.id] || 0;
+      if (aActivity !== bActivity) return bActivity - aActivity;
+      return a.name.localeCompare(b.name);
+    });
+
   const onlineIds = new Set(participants.map((p) => p.id));
   const departedList = Object.values(departedPeers)
     .filter((dp) => !onlineIds.has(dp.id))
@@ -85,6 +132,8 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
   const everyoneUnread = unreadCounts.everyone || 0;
   const everyoneTypingCount = Object.keys(typingByChat.everyone || {}).length;
   const everyonePreview = getLastMessagePreview(messagesByChat.everyone, me?.id);
+  const everyoneDraft =
+    activeChatId !== 'everyone' ? (draftsByChat.everyone || '').trim() : '';
 
   return (
     <aside
@@ -103,8 +152,8 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
       />
 
       {/* Scrollable rooms, online peers & departed chats */}
-      <div className="relative flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-5">
-        {showEveryone && (!query || 'everyone'.includes(query)) && (
+      <div className="scroll-shadow relative flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-5">
+        {!query && (
           <section aria-label="Group rooms">
             <div className="px-2.5 mb-1.5 flex items-center justify-between">
               <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
@@ -112,74 +161,122 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
               </h2>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveChat('everyone')}
-              aria-label={`Everyone group chat${
-                everyoneUnread > 0 ? `, ${everyoneUnread} unread` : ''
-              }`}
-              aria-current={activeChatId === 'everyone' ? 'page' : undefined}
-              className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-colors active:scale-[0.99] cursor-pointer ${
-                activeChatId === 'everyone'
-                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border border-[var(--color-accent-border)]'
-                  : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] border border-transparent'
-              }`}
-            >
-              {activeChatId === 'everyone' && (
-                <span
-                  aria-hidden="true"
-                  className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[var(--color-accent)]"
-                />
-              )}
+            {showEveryone ? (
+              <button
+                type="button"
+                onClick={() => setActiveChat('everyone')}
+                aria-label={`Everyone group chat${
+                  everyoneUnread > 0 ? `, ${everyoneUnread} unread` : ''
+                }`}
+                aria-current={activeChatId === 'everyone' ? 'page' : undefined}
+                className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-colors active:scale-[0.99] cursor-pointer ${
+                  activeChatId === 'everyone'
+                    ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border border-[var(--color-accent-border)]'
+                    : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] border border-transparent'
+                }`}
+              >
+                {activeChatId === 'everyone' && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[var(--color-accent)]"
+                  />
+                )}
 
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <span
-                  className={`shrink-0 flex items-center justify-center h-9 w-9 rounded-full ${
-                    activeChatId === 'everyone'
-                      ? 'bg-[var(--color-accent-solid)] text-white'
-                      : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-body)]'
-                  }`}
-                >
-                  <Users size={16} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium truncate">Everyone</span>
-                    {everyonePreview?.time && (
-                      <span className="shrink-0 font-mono tabular-nums text-[10px] text-[var(--color-text-muted)]">
-                        {everyonePreview.time}
-                      </span>
-                    )}
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <span
+                    className={`shrink-0 flex items-center justify-center h-9 w-9 rounded-full ${
+                      activeChatId === 'everyone'
+                        ? 'bg-[var(--color-accent-solid)] text-white'
+                        : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-body)]'
+                    }`}
+                  >
+                    <Users size={16} strokeWidth={1.75} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium truncate">Everyone</span>
+                      {everyonePreview?.time && (
+                        <span className="shrink-0 font-mono tabular-nums text-[10px] text-[var(--color-text-muted)]">
+                          {everyonePreview.time}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-[var(--color-text-muted)] truncate">
+                      {everyoneTypingCount > 0 ? (
+                        <span className="inline-flex items-center gap-1 text-[var(--color-accent-on-subtle)] font-medium">
+                          <span>
+                            {everyoneTypingCount === 1
+                              ? 'Someone typing'
+                              : `${everyoneTypingCount} typing`}
+                          </span>
+                          <span className="inline-flex gap-0.5" aria-hidden="true">
+                            <span className="h-1 w-1 rounded-full bg-[var(--color-accent)] typing-dot-1" />
+                            <span className="h-1 w-1 rounded-full bg-[var(--color-accent)] typing-dot-2" />
+                            <span className="h-1 w-1 rounded-full bg-[var(--color-accent)] typing-dot-3" />
+                          </span>
+                        </span>
+                      ) : everyoneDraft ? (
+                        <span>
+                          <span className="font-medium text-[#B98713] dark:text-[#FCD34D]">
+                            Draft:{' '}
+                          </span>
+                          <span className="italic">{everyoneDraft}</span>
+                        </span>
+                      ) : everyonePreview ? (
+                        <span className={everyonePreview.deleted ? 'italic' : ''}>
+                          {everyonePreview.text}
+                        </span>
+                      ) : (
+                        <span className="font-mono tabular-nums">
+                          {participants.length} online
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-xs text-[var(--color-text-muted)] truncate">
-                    {everyoneTypingCount > 0 ? (
-                      <span className="text-[var(--color-accent-on-subtle)] font-medium">
-                        {everyoneTypingCount === 1
-                          ? 'Someone is typing…'
-                          : `${everyoneTypingCount} typing…`}
-                      </span>
-                    ) : everyonePreview ? (
-                      <span>{everyonePreview.text}</span>
-                    ) : (
-                      <span className="font-mono tabular-nums">
-                        {participants.length} online
-                      </span>
-                    )}
+                </div>
+
+                {everyoneUnread > 0 && (
+                  <div className="shrink-0 flex items-center gap-1.5">
+                    <span className="font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
+                      {everyoneUnread > 99 ? '99+' : everyoneUnread}
+                    </span>
+                  </div>
+                )}
+              </button>
+            ) : (
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-surface)]/60 text-xs text-[var(--color-text-muted)]">
+                <span className="shrink-0 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-elevated)] border border-[var(--color-border)]">
+                  <Lock size={13} strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0">
+                  <div className="font-medium text-[var(--color-text-body)]">
+                    Everyone room
+                  </div>
+                  <div className="font-mono text-[10px]">
+                    Unlocks at 3+ online ({participants.length}/3)
                   </div>
                 </div>
               </div>
+            )}
+          </section>
+        )}
 
-              {everyoneUnread > 0 && (
-                <div className="shrink-0 flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 rounded-full bg-[var(--color-status-online)]"
-                  />
-                  <span className="font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
-                    {everyoneUnread > 99 ? '99+' : everyoneUnread}
-                  </span>
-                </div>
-              )}
+        {showEveryone && query && 'everyone'.includes(query) && (
+          <section aria-label="Group rooms">
+            <div className="px-2.5 mb-1.5">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+                Rooms
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveChat('everyone')}
+              className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl text-left hover:bg-[var(--color-surface)] cursor-pointer"
+            >
+              <span className="flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]">
+                <Users size={16} strokeWidth={1.75} />
+              </span>
+              <span className="text-sm font-medium">Everyone</span>
             </button>
           </section>
         )}
@@ -235,6 +332,9 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                   typingByChat[peer.id] &&
                     Object.keys(typingByChat[peer.id]).length > 0
                 );
+                const peerDraft = !isActive
+                  ? (draftsByChat[peer.id] || '').trim()
+                  : '';
                 const initial = peer.name.charAt(0).toUpperCase() || '?';
                 const preview = getLastMessagePreview(
                   messagesByChat[peer.id],
@@ -278,7 +378,11 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-medium truncate">
+                            <span
+                              className={`text-sm truncate ${
+                                unread > 0 ? 'font-semibold' : 'font-medium'
+                              }`}
+                            >
                               {peer.name}
                             </span>
                             {preview?.time && (
@@ -288,12 +392,29 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                             )}
                           </div>
                           {isTyping ? (
-                            <div className="text-xs font-medium text-[var(--color-accent-on-subtle)] truncate">
-                              typing… ·{' '}
-                              <span className="font-mono">{peer.id}</span>
+                            <div className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-on-subtle)]">
+                              <span>typing</span>
+                              <span className="inline-flex gap-0.5" aria-hidden="true">
+                                <span className="h-1 w-1 rounded-full bg-[var(--color-accent)] typing-dot-1" />
+                                <span className="h-1 w-1 rounded-full bg-[var(--color-accent)] typing-dot-2" />
+                                <span className="h-1 w-1 rounded-full bg-[var(--color-accent)] typing-dot-3" />
+                              </span>
+                            </div>
+                          ) : peerDraft ? (
+                            <div className="text-xs text-[var(--color-text-muted)] truncate">
+                              <span className="font-medium text-[#B98713] dark:text-[#FCD34D]">
+                                Draft:{' '}
+                              </span>
+                              <span className="italic">{peerDraft}</span>
                             </div>
                           ) : preview ? (
-                            <div className="text-xs text-[var(--color-text-muted)] truncate">
+                            <div
+                              className={`text-xs truncate ${
+                                unread > 0
+                                  ? 'text-[var(--color-text-primary)] font-medium'
+                                  : 'text-[var(--color-text-muted)]'
+                              } ${preview.deleted ? 'italic' : ''}`}
+                            >
                               {preview.text}
                             </div>
                           ) : (
@@ -305,15 +426,9 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                       </div>
 
                       {unread > 0 && (
-                        <div className="shrink-0 flex items-center gap-1.5">
-                          <span
-                            aria-hidden="true"
-                            className="h-2 w-2 rounded-full bg-[var(--color-status-online)]"
-                          />
-                          <span className="font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
-                            {unread > 99 ? '99+' : unread}
-                          </span>
-                        </div>
+                        <span className="shrink-0 font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
+                          {unread > 99 ? '99+' : unread}
+                        </span>
                       )}
                     </button>
                   </li>
@@ -343,6 +458,7 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
                   messagesByChat[peer.id],
                   me?.id
                 );
+                const confirming = confirmDeleteId === peer.id;
 
                 return (
                   <li
@@ -391,12 +507,25 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
 
                     <button
                       type="button"
-                      onClick={() => deleteChat(peer.id)}
-                      aria-label={`Delete chat with ${peer.name}`}
-                      title={`Delete chat with ${peer.name}`}
-                      className="shrink-0 mr-1.5 p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[#DF2616] dark:hover:text-[#F87171] hover:bg-[var(--color-elevated)] transition-colors cursor-pointer"
+                      onClick={() => handleDeleteDeparted(peer)}
+                      aria-label={
+                        confirming
+                          ? `Confirm delete chat with ${peer.name}`
+                          : `Delete chat with ${peer.name}`
+                      }
+                      title={
+                        confirming
+                          ? 'Click again to delete'
+                          : `Delete chat with ${peer.name}`
+                      }
+                      className={`shrink-0 mr-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-1.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                        confirming
+                          ? 'bg-[#DF2616] text-white'
+                          : 'text-[var(--color-text-muted)] hover:text-[#DF2616] dark:hover:text-[#F87171] hover:bg-[var(--color-elevated)]'
+                      }`}
                     >
-                      <Trash2 size={15} strokeWidth={1.75} />
+                      <Trash2 size={14} strokeWidth={1.75} />
+                      {confirming && <span>Sure?</span>}
                     </button>
                   </li>
                 );
@@ -405,6 +534,34 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
           </section>
         )}
       </div>
+
+      {/* Sidebar invite footer when peers are present */}
+      {peers.length > 0 && (
+        <div className="relative shrink-0 border-t border-[var(--color-border)] bg-[var(--color-bg)]/90 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:pb-2.5">
+          <button
+            type="button"
+            onClick={handleCopyInvite}
+            aria-label="Copy invite link"
+            className="w-full min-h-10 md:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-elevated)] hover:border-[var(--color-border-strong)] px-3 py-2 text-xs font-medium text-[var(--color-text-body)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+          >
+            {copiedInvite ? (
+              <>
+                <Check
+                  size={13}
+                  strokeWidth={2}
+                  className="text-[var(--color-accent)]"
+                />
+                <span>Invite link copied</span>
+              </>
+            ) : (
+              <>
+                <Link2 size={13} strokeWidth={1.75} />
+                <span>Invite someone</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

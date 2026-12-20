@@ -101,6 +101,18 @@ export function initSocketListeners(useChatStore) {
     useChatStore.getState().handleGroupReceive(message);
   });
 
+  socket.on('message:edited', (payload) => {
+    useChatStore.getState().handleMessageEdited(payload);
+  });
+
+  socket.on('message:deleted', (payload) => {
+    useChatStore.getState().handleMessageDeleted(payload);
+  });
+
+  socket.on('message:reaction', (payload) => {
+    useChatStore.getState().handleMessageReaction(payload);
+  });
+
   socket.on('typing:update', (payload) => {
     useChatStore.getState().handleTypingUpdate(payload);
   });

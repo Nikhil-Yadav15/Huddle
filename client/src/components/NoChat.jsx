@@ -15,10 +15,10 @@ export default function NoChat() {
     'Choose a participant from the sidebar to start a direct conversation.';
   if (count <= 1) {
     description =
-      'Waiting for others to join. Open another tab or share the workspace URL to begin chatting.';
+      'Waiting for others to join. Open another tab or share the invite link from the sidebar to start chatting.';
   } else if (showEveryone) {
     description =
-      'Jump into Everyone for group chat or pick a participant for a direct message or 10 MB P2P file share.';
+      'Jump into Everyone for group chat or pick someone for a direct message, reactions, or a 10 MB P2P file share.';
   }
 
   return (
@@ -89,6 +89,34 @@ export default function NoChat() {
             ))}
           </div>
         )}
+
+        {/* Concise keyboard shortcuts */}
+        <div className="mt-5 pt-4 border-t border-[var(--color-border)] flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-[var(--color-text-muted)]">
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 py-0.5 font-mono text-[10px]">
+              /
+            </kbd>
+            <span>Search</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 py-0.5 font-mono text-[10px]">
+              Ctrl+F
+            </kbd>
+            <span>Find in chat</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 py-0.5 font-mono text-[10px]">
+              ↑
+            </kbd>
+            <span>Edit last</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 py-0.5 font-mono text-[10px]">
+              Ctrl+V
+            </kbd>
+            <span>Paste image</span>
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -5,11 +5,13 @@ import {
   emitWebRtcSignal,
   socket,
 } from '../lib/socket.js';
+import { playMessageSound } from '../lib/sound.js';
 import {
   MAX_FILE_SIZE_BYTES,
   abortAllTransferSessions,
   abortTransferSession,
   abortTransfersForChat,
+  createSafeImagePreviewUrl,
   handleIncomingWebRtcSignal,
   prepareIncomingTransfer,
   registerOutgoingFile,
@@ -18,6 +20,8 @@ import {
 } from '../lib/webrtcTransfer.js';
 
 const THEME_STORAGE_KEY = 'huddle-theme';
+const SOUND_STORAGE_KEY = 'huddle-sound';
+const LAST_NAME_STORAGE_KEY = 'huddle-last-name';
 
 function getInitialTheme() {
   if (typeof window === 'undefined') return 'light';
@@ -35,11 +39,48 @@ function getInitialTheme() {
   return 'light';
 }
 
-function applyThemeToDom(theme) {
+function getInitialSoundEnabled() {
+  if (typeof window === 'undefined') return true;
+  try {
+    const saved = window.localStorage.getItem(SOUND_STORAGE_KEY);
+    if (saved === 'false') return false;
+  } catch {
+    // Ignore storage access errors
+  }
+  return true;
+}
+
+export function getSavedNickname() {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(LAST_NAME_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveNickname(name) {
+  if (typeof window === 'undefined' || !name) return;
+  try {
+    window.localStorage.setItem(LAST_NAME_STORAGE_KEY, name);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function applyThemeToDom(theme, persist = false) {
   if (typeof document !== 'undefined') {
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta && persist) {
+      meta.setAttribute('content', theme);
+    }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', theme === 'dark' ? '#111513' : '#F4F7F5');
+    }
   }
-  if (typeof window !== 'undefined') {
+  if (persist && typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -49,9 +90,21 @@ function applyThemeToDom(theme) {
 }
 
 const initialTheme = getInitialTheme();
-applyThemeToDom(initialTheme);
+const initialHasExplicitTheme = (() => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const saved =
+      window.localStorage.getItem(THEME_STORAGE_KEY) ||
+      window.localStorage.getItem('zesting-theme');
+    return saved === 'light' || saved === 'dark';
+  } catch {
+    return false;
+  }
+})();
+applyThemeToDom(initialTheme, initialHasExplicitTheme);
 
 let sendErrorTimer = null;
+let toastTimer = null;
 
 function scheduleSendErrorClear(set) {
   if (sendErrorTimer) {
@@ -61,6 +114,16 @@ function scheduleSendErrorClear(set) {
     set({ sendError: null });
     sendErrorTimer = null;
   }, 5000);
+}
+
+function scheduleToastClear(set) {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
+  toastTimer = setTimeout(() => {
+    set({ toast: null });
+    toastTimer = null;
+  }, 2600);
 }
 
 function isTabVisible() {
@@ -85,11 +148,20 @@ function clearTypingForUser(typingByChat, chatId, userId) {
 function revokeChatBlobUrls(messages) {
   if (!Array.isArray(messages)) return;
   for (const msg of messages) {
-    if (msg?.kind === 'file' && msg.blobUrl) {
-      try {
-        URL.revokeObjectURL(msg.blobUrl);
-      } catch {
-        // Ignore revoke failures
+    if (msg?.kind === 'file') {
+      if (msg.blobUrl) {
+        try {
+          URL.revokeObjectURL(msg.blobUrl);
+        } catch {
+          // Ignore revoke failures
+        }
+      }
+      if (msg.previewUrl && msg.previewUrl !== msg.blobUrl) {
+        try {
+          URL.revokeObjectURL(msg.previewUrl);
+        } catch {
+          // Ignore revoke failures
+        }
       }
     }
   }
@@ -102,13 +174,44 @@ function generateTransferId() {
   return `ft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function generateSystemId() {
+  return `sys-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function toggleReactionOnMessage(msg, emoji, userId, userName) {
+  const prevReactions = msg.reactions ? { ...msg.reactions } : {};
+  const list = Array.isArray(prevReactions[emoji])
+    ? [...prevReactions[emoji]]
+    : [];
+  const existingIdx = list.findIndex((entry) => entry.userId === userId);
+  if (existingIdx >= 0) {
+    list.splice(existingIdx, 1);
+  } else {
+    list.push({ userId, userName: userName || 'Someone' });
+  }
+  if (list.length === 0) {
+    delete prevReactions[emoji];
+  } else {
+    prevReactions[emoji] = list;
+  }
+  return {
+    ...msg,
+    reactions: prevReactions,
+  };
+}
+
 const IN_FLIGHT_FILE_STATUSES = new Set([
   'pending_acceptance',
   'connecting',
   'transferring',
 ]);
 
-function markDepartedTransfersFailed(messagesByChat, prevParticipants, nextParticipants, myId) {
+function markDepartedTransfersFailed(
+  messagesByChat,
+  prevParticipants,
+  nextParticipants,
+  myId
+) {
   const nextIds = new Set(nextParticipants.map((p) => p.id));
   let updatedMessagesByChat = messagesByChat;
   let changed = false;
@@ -158,14 +261,12 @@ function mergeDepartedPeers({
   const onlineIds = new Set(nextParticipants.map((p) => p.id));
   const nextDeparted = { ...prevDepartedPeers };
 
-  // Remove any ID that is currently online
   for (const id of onlineIds) {
     if (id in nextDeparted) {
       delete nextDeparted[id];
     }
   }
 
-  // Record peers who just left if they have message history or are actively open
   for (const prevPeer of prevParticipants) {
     if (!prevPeer?.id || prevPeer.id === myId) continue;
     if (onlineIds.has(prevPeer.id)) continue;
@@ -185,28 +286,96 @@ function mergeDepartedPeers({
   return nextDeparted;
 }
 
+function buildPresenceSystemMessages(prevParticipants, nextParticipants, myId) {
+  if (!prevParticipants || prevParticipants.length === 0) return [];
+  const prevMap = new Map(prevParticipants.map((p) => [p.id, p]));
+  const nextMap = new Map(nextParticipants.map((p) => [p.id, p]));
+  const events = [];
+  const nowIso = new Date().toISOString();
+
+  for (const [id, peer] of nextMap.entries()) {
+    if (id !== myId && !prevMap.has(id)) {
+      events.push({
+        id: generateSystemId(),
+        kind: 'system',
+        text: `${peer.name} joined`,
+        timestamp: nowIso,
+      });
+    }
+  }
+  for (const [id, peer] of prevMap.entries()) {
+    if (id !== myId && !nextMap.has(id)) {
+      events.push({
+        id: generateSystemId(),
+        kind: 'system',
+        text: `${peer.name} left`,
+        timestamp: nowIso,
+      });
+    }
+  }
+  return events;
+}
+
 export const useChatStore = create((set, get) => ({
   theme: initialTheme,
+  soundEnabled: getInitialSoundEnabled(),
   me: null,
   joinedName: null,
   participants: [],
   departedPeers: {},
   activeChatId: null,
   messagesByChat: {},
+  lastActivityByChat: {},
   unreadCounts: {},
   typingByChat: {},
   draftsByChat: {},
+  replyingToByChat: {},
+  editingByChat: {},
   connectionStatus: 'disconnected',
   isJoining: false,
   joinError: null,
   sendError: null,
+  toast: null,
 
   toggleTheme: () =>
     set((state) => {
       const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
-      applyThemeToDom(nextTheme);
+      applyThemeToDom(nextTheme, true);
       return { theme: nextTheme };
     }),
+
+  syncThemeFromSystemOrStorage: () => {
+    const next = getInitialTheme();
+    if (next !== get().theme) {
+      applyThemeToDom(next, false);
+      set({ theme: next });
+    }
+  },
+
+  toggleSound: () =>
+    set((state) => {
+      const next = !state.soundEnabled;
+      try {
+        window.localStorage.setItem(SOUND_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return { soundEnabled: next };
+    }),
+
+  showToast: (text, tone = 'info') => {
+    if (!text) return;
+    set({ toast: { id: Date.now(), text, tone } });
+    scheduleToastClear(set);
+  },
+
+  clearToast: () => {
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    set({ toast: null });
+  },
 
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
 
@@ -235,6 +404,73 @@ export const useChatStore = create((set, get) => ({
       },
     })),
 
+  setReplyingTo: (chatId, message) => {
+    if (!chatId || !message) return;
+    set((state) => {
+      const nextEditing = { ...state.editingByChat };
+      delete nextEditing[chatId];
+      return {
+        editingByChat: nextEditing,
+        replyingToByChat: {
+          ...state.replyingToByChat,
+          [chatId]: {
+            id: message.id,
+            fromId: message.fromId,
+            fromName: message.fromName,
+            kind: message.kind === 'file' ? 'file' : 'text',
+            text: message.kind === 'file' ? message.name : message.text,
+          },
+        },
+      };
+    });
+  },
+
+  clearReplyingTo: (chatId) =>
+    set((state) => {
+      if (!(chatId in state.replyingToByChat)) return state;
+      const next = { ...state.replyingToByChat };
+      delete next[chatId];
+      return { replyingToByChat: next };
+    }),
+
+  setEditingMessage: (chatId, message) => {
+    if (!chatId || !message || message.kind === 'file' || message.kind === 'system') {
+      return;
+    }
+    set((state) => {
+      const nextReplying = { ...state.replyingToByChat };
+      delete nextReplying[chatId];
+      return {
+        replyingToByChat: nextReplying,
+        editingByChat: {
+          ...state.editingByChat,
+          [chatId]: {
+            id: message.id,
+            text: message.text,
+          },
+        },
+        draftsByChat: {
+          ...state.draftsByChat,
+          [chatId]: message.text,
+        },
+      };
+    });
+  },
+
+  clearEditingMessage: (chatId) =>
+    set((state) => {
+      if (!(chatId in state.editingByChat)) return state;
+      const next = { ...state.editingByChat };
+      delete next[chatId];
+      return {
+        editingByChat: next,
+        draftsByChat: {
+          ...state.draftsByChat,
+          [chatId]: '',
+        },
+      };
+    }),
+
   setActiveChat: (chatId) => {
     let shouldEmitRead = false;
     set((state) => {
@@ -256,14 +492,21 @@ export const useChatStore = create((set, get) => ({
       if (isOnlineDm) {
         const msgs = state.messagesByChat[chatId] || [];
         const hasUnreadIncoming = msgs.some(
-          (m) => m.fromId === chatId && m.kind !== 'file' && !m.readByMe
+          (m) =>
+            m.fromId === chatId &&
+            m.kind !== 'file' &&
+            m.kind !== 'system' &&
+            !m.readByMe
         );
         if (hasUnreadIncoming) {
           shouldEmitRead = true;
           nextMessagesByChat = {
             ...state.messagesByChat,
             [chatId]: msgs.map((m) =>
-              m.fromId === chatId && m.kind !== 'file' && !m.readByMe
+              m.fromId === chatId &&
+              m.kind !== 'file' &&
+              m.kind !== 'system' &&
+              !m.readByMe
                 ? { ...m, readByMe: true }
                 : m
             ),
@@ -287,35 +530,51 @@ export const useChatStore = create((set, get) => ({
   markActiveChatRead: () => {
     const state = get();
     const chatId = state.activeChatId;
-    if (
-      !chatId ||
-      chatId === 'everyone' ||
-      !state.me ||
-      !socket.connected ||
-      !isTabVisible()
-    ) {
+    if (!chatId || !state.me || !isTabVisible()) {
       return;
     }
-    const isOnline = state.participants.some((p) => p.id === chatId);
-    if (!isOnline) return;
+
+    const hadUnread = (state.unreadCounts[chatId] || 0) > 0;
+    const isOnlineDm =
+      chatId !== 'everyone' &&
+      socket.connected &&
+      state.participants.some((p) => p.id === chatId);
 
     const msgs = state.messagesByChat[chatId] || [];
-    const hasUnreadIncoming = msgs.some(
-      (m) => m.fromId === chatId && m.kind !== 'file' && !m.readByMe
-    );
-    if (!hasUnreadIncoming) return;
+    const hasUnreadIncoming =
+      isOnlineDm &&
+      msgs.some(
+        (m) =>
+          m.fromId === chatId &&
+          m.kind !== 'file' &&
+          m.kind !== 'system' &&
+          !m.readByMe
+      );
+
+    if (!hadUnread && !hasUnreadIncoming) return;
 
     set((curr) => ({
-      messagesByChat: {
-        ...curr.messagesByChat,
-        [chatId]: (curr.messagesByChat[chatId] || []).map((m) =>
-          m.fromId === chatId && m.kind !== 'file' && !m.readByMe
-            ? { ...m, readByMe: true }
-            : m
-        ),
-      },
+      unreadCounts: hadUnread
+        ? { ...curr.unreadCounts, [chatId]: 0 }
+        : curr.unreadCounts,
+      messagesByChat: hasUnreadIncoming
+        ? {
+            ...curr.messagesByChat,
+            [chatId]: (curr.messagesByChat[chatId] || []).map((m) =>
+              m.fromId === chatId &&
+              m.kind !== 'file' &&
+              m.kind !== 'system' &&
+              !m.readByMe
+                ? { ...m, readByMe: true }
+                : m
+            ),
+          }
+        : curr.messagesByChat,
     }));
-    socket.emit('dm:read', { toId: chatId });
+
+    if (hasUnreadIncoming) {
+      socket.emit('dm:read', { toId: chatId });
+    }
   },
 
   deleteChat: (chatId) => {
@@ -328,11 +587,20 @@ export const useChatStore = create((set, get) => ({
       const nextMessages = { ...state.messagesByChat };
       delete nextMessages[chatId];
 
+      const nextActivity = { ...state.lastActivityByChat };
+      delete nextActivity[chatId];
+
       const nextUnread = { ...state.unreadCounts };
       delete nextUnread[chatId];
 
       const nextDrafts = { ...state.draftsByChat };
       delete nextDrafts[chatId];
+
+      const nextReplying = { ...state.replyingToByChat };
+      delete nextReplying[chatId];
+
+      const nextEditing = { ...state.editingByChat };
+      delete nextEditing[chatId];
 
       const nextDeparted = { ...state.departedPeers };
       delete nextDeparted[chatId];
@@ -348,8 +616,11 @@ export const useChatStore = create((set, get) => ({
 
       return {
         messagesByChat: nextMessages,
+        lastActivityByChat: nextActivity,
         unreadCounts: nextUnread,
         draftsByChat: nextDrafts,
+        replyingToByChat: nextReplying,
+        editingByChat: nextEditing,
         departedPeers: nextDeparted,
         typingByChat: nextTyping,
         activeChatId: closingActive ? null : state.activeChatId,
@@ -393,6 +664,10 @@ export const useChatStore = create((set, get) => ({
       clearTimeout(sendErrorTimer);
       sendErrorTimer = null;
     }
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
     abortAllTransferSessions();
     const allMessages = Object.values(get().messagesByChat);
     for (const msgs of allMessages) {
@@ -406,23 +681,27 @@ export const useChatStore = create((set, get) => ({
       departedPeers: {},
       activeChatId: null,
       messagesByChat: {},
+      lastActivityByChat: {},
       unreadCounts: {},
       typingByChat: {},
       draftsByChat: {},
+      replyingToByChat: {},
+      editingByChat: {},
       connectionStatus: 'disconnected',
       isJoining: false,
       joinError: null,
       sendError: null,
+      toast: null,
     });
   },
 
-  handleJoinSuccess: (user, participants) =>
+  handleJoinSuccess: (user, participants) => {
+    saveNickname(user.name);
     set((state) => {
       const list = Array.isArray(participants) ? participants : [];
       const oldMeId = state.me?.id;
       let nextMessagesByChat = state.messagesByChat;
 
-      // Preserve ownership alignment on own messages across socket reconnects
       if (oldMeId && oldMeId !== user.id) {
         nextMessagesByChat = {};
         for (const [chatId, msgs] of Object.entries(state.messagesByChat)) {
@@ -457,7 +736,8 @@ export const useChatStore = create((set, get) => ({
         joinError: null,
         connectionStatus: 'connected',
       };
-    }),
+    });
+  },
 
   handleJoinError: (error) =>
     set({
@@ -465,20 +745,42 @@ export const useChatStore = create((set, get) => ({
       joinError: error,
     }),
 
-  handleReconnectJoinFailure: (error) =>
+  handleReconnectJoinFailure: (error) => {
+    if (sendErrorTimer) {
+      clearTimeout(sendErrorTimer);
+      sendErrorTimer = null;
+    }
+    abortAllTransferSessions();
+    const allMessages = Object.values(get().messagesByChat);
+    for (const msgs of allMessages) {
+      revokeChatBlobUrls(msgs);
+    }
     set({
       me: null,
       joinedName: null,
       participants: [],
       departedPeers: {},
       activeChatId: null,
+      messagesByChat: {},
+      lastActivityByChat: {},
+      unreadCounts: {},
+      typingByChat: {},
+      draftsByChat: {},
+      replyingToByChat: {},
+      editingByChat: {},
+      sendError: null,
       isJoining: false,
       joinError: error,
-    }),
+    });
+  },
 
-  handleParticipantsUpdate: (participants) =>
+  handleParticipantsUpdate: (participants) => {
+    let unlockedToast = null;
+    let closedEveryoneToast = null;
+
     set((state) => {
       const list = Array.isArray(participants) ? participants : [];
+      const prevCount = state.participants.length;
       const onlineIds = new Set(list.map((p) => p.id));
 
       const nextDepartedPeers = mergeDepartedPeers({
@@ -490,16 +792,35 @@ export const useChatStore = create((set, get) => ({
         myId: state.me?.id,
       });
 
-      const nextMessagesByChat = markDepartedTransfersFailed(
+      let nextMessagesByChat = markDepartedTransfersFailed(
         state.messagesByChat,
         state.participants,
         list,
         state.me?.id
       );
 
+      if (prevCount > 0 && prevCount < 3 && list.length >= 3) {
+        unlockedToast = 'Everyone group room unlocked!';
+      }
+
+      if (list.length >= 3 && state.me?.id) {
+        const sysEvents = buildPresenceSystemMessages(
+          state.participants,
+          list,
+          state.me.id
+        );
+        if (sysEvents.length > 0 && (nextMessagesByChat.everyone?.length || 0) > 0) {
+          nextMessagesByChat = {
+            ...nextMessagesByChat,
+            everyone: [...(nextMessagesByChat.everyone || []), ...sysEvents],
+          };
+        }
+      }
+
       let nextActiveChatId = state.activeChatId;
       if (nextActiveChatId === 'everyone' && list.length < 3) {
         nextActiveChatId = null;
+        closedEveryoneToast = 'Everyone room paused (needs 3+ people online).';
       }
 
       const nextTypingByChat = {};
@@ -525,17 +846,27 @@ export const useChatStore = create((set, get) => ({
         activeChatId: nextActiveChatId,
         typingByChat: nextTypingByChat,
       };
-    }),
+    });
+
+    if (unlockedToast) {
+      get().showToast(unlockedToast, 'accent');
+    } else if (closedEveryoneToast) {
+      get().showToast(closedEveryoneToast, 'info');
+    }
+  },
 
   handleDmReceive: (message) => {
     if (!message || !message.id) return;
-    const myId = get().me?.id;
+    const stateNow = get();
+    const myId = stateNow.me?.id;
     const chatId = message.fromId === myId ? message.toId : message.fromId;
     if (!chatId) return;
 
     const isFromOther = message.fromId !== myId;
+    const tabVisible = isTabVisible();
     let shouldEmitDelivered = false;
     let shouldEmitRead = false;
+    let shouldChime = false;
 
     set((state) => {
       const existing = state.messagesByChat[chatId] || [];
@@ -544,13 +875,15 @@ export const useChatStore = create((set, get) => ({
       }
 
       const isActiveAndVisible =
-        isFromOther && state.activeChatId === chatId && isTabVisible();
-      const shouldIncrementUnread = isFromOther && state.activeChatId !== chatId;
+        isFromOther && state.activeChatId === chatId && tabVisible;
+      const shouldIncrementUnread = isFromOther && !isActiveAndVisible;
 
       if (isFromOther) {
         shouldEmitDelivered = true;
         if (isActiveAndVisible) {
           shouldEmitRead = true;
+        } else {
+          shouldChime = state.soundEnabled;
         }
       }
 
@@ -563,6 +896,10 @@ export const useChatStore = create((set, get) => ({
           ...state.messagesByChat,
           [chatId]: [...existing, storedMessage],
         },
+        lastActivityByChat: {
+          ...state.lastActivityByChat,
+          [chatId]: Date.now(),
+        },
         unreadCounts: shouldIncrementUnread
           ? {
               ...state.unreadCounts,
@@ -572,6 +909,10 @@ export const useChatStore = create((set, get) => ({
         typingByChat: clearTypingForUser(state.typingByChat, chatId, message.fromId),
       };
     });
+
+    if (shouldChime) {
+      playMessageSound();
+    }
 
     if (socket.connected) {
       if (shouldEmitDelivered) {
@@ -594,7 +935,7 @@ export const useChatStore = create((set, get) => ({
 
       let changed = false;
       const nextMsgs = existing.map((m) => {
-        if (m.id === messageId && m.kind !== 'file') {
+        if (m.id === messageId && m.kind !== 'file' && m.kind !== 'system') {
           if (m.status === 'read' && status === 'delivered') {
             return m;
           }
@@ -624,7 +965,12 @@ export const useChatStore = create((set, get) => ({
 
       let changed = false;
       const nextMsgs = existing.map((m) => {
-        if (m.fromId === myId && m.kind !== 'file' && m.status !== 'read') {
+        if (
+          m.fromId === myId &&
+          m.kind !== 'file' &&
+          m.kind !== 'system' &&
+          m.status !== 'read'
+        ) {
           changed = true;
           return { ...m, status: 'read' };
         }
@@ -640,7 +986,8 @@ export const useChatStore = create((set, get) => ({
       };
     }),
 
-  handleGroupReceive: (message) =>
+  handleGroupReceive: (message) => {
+    let shouldChime = false;
     set((state) => {
       if (!message || !message.id) return state;
       const chatId = 'everyone';
@@ -650,12 +997,20 @@ export const useChatStore = create((set, get) => ({
       }
 
       const isFromOther = message.fromId !== state.me?.id;
-      const shouldIncrementUnread = isFromOther && state.activeChatId !== chatId;
+      const isActiveAndVisible = state.activeChatId === chatId && isTabVisible();
+      const shouldIncrementUnread = isFromOther && !isActiveAndVisible;
+      if (shouldIncrementUnread && state.soundEnabled) {
+        shouldChime = true;
+      }
 
       return {
         messagesByChat: {
           ...state.messagesByChat,
           [chatId]: [...existing, message],
+        },
+        lastActivityByChat: {
+          ...state.lastActivityByChat,
+          [chatId]: Date.now(),
         },
         unreadCounts: shouldIncrementUnread
           ? {
@@ -664,6 +1019,87 @@ export const useChatStore = create((set, get) => ({
             }
           : state.unreadCounts,
         typingByChat: clearTypingForUser(state.typingByChat, chatId, message.fromId),
+      };
+    });
+
+    if (shouldChime) {
+      playMessageSound();
+    }
+  },
+
+  handleMessageEdited: ({ chatId, messageId, text, editedAt, fromId }) =>
+    set((state) => {
+      if (!chatId || !messageId || typeof text !== 'string') return state;
+      const existing = state.messagesByChat[chatId];
+      if (!existing || existing.length === 0) return state;
+
+      let changed = false;
+      const nextMsgs = existing.map((m) => {
+        if (m.id === messageId && m.fromId === fromId && m.kind !== 'file') {
+          changed = true;
+          return { ...m, text, editedAt: editedAt || new Date().toISOString() };
+        }
+        return m;
+      });
+      if (!changed) return state;
+      return {
+        messagesByChat: {
+          ...state.messagesByChat,
+          [chatId]: nextMsgs,
+        },
+      };
+    }),
+
+  handleMessageDeleted: ({ chatId, messageId, fromId }) =>
+    set((state) => {
+      if (!chatId || !messageId) return state;
+      const existing = state.messagesByChat[chatId];
+      if (!existing || existing.length === 0) return state;
+
+      let changed = false;
+      const nextMsgs = existing.map((m) => {
+        if (m.id === messageId && m.fromId === fromId) {
+          changed = true;
+          return {
+            id: m.id,
+            fromId: m.fromId,
+            fromName: m.fromName,
+            timestamp: m.timestamp,
+            deleted: true,
+            text: '',
+          };
+        }
+        return m;
+      });
+      if (!changed) return state;
+      return {
+        messagesByChat: {
+          ...state.messagesByChat,
+          [chatId]: nextMsgs,
+        },
+      };
+    }),
+
+  handleMessageReaction: ({ chatId, messageId, emoji, userId, userName }) =>
+    set((state) => {
+      if (!chatId || !messageId || !emoji || !userId) return state;
+      const existing = state.messagesByChat[chatId];
+      if (!existing || existing.length === 0) return state;
+
+      let changed = false;
+      const nextMsgs = existing.map((m) => {
+        if (m.id === messageId && !m.deleted && m.kind !== 'system') {
+          changed = true;
+          return toggleReactionOnMessage(m, emoji, userId, userName);
+        }
+        return m;
+      });
+      if (!changed) return state;
+      return {
+        messagesByChat: {
+          ...state.messagesByChat,
+          [chatId]: nextMsgs,
+        },
       };
     }),
 
@@ -701,7 +1137,7 @@ export const useChatStore = create((set, get) => ({
       };
     }),
 
-  sendMessage: (chatId, text) => {
+  sendMessage: (chatId, text, replyToOverride) => {
     const state = get();
     if (!state.me || !socket.connected) {
       const err = 'Reconnecting to server. Your draft is preserved.';
@@ -709,8 +1145,12 @@ export const useChatStore = create((set, get) => ({
       return Promise.resolve({ ok: false, error: err });
     }
 
+    const replyTo = replyToOverride ?? state.replyingToByChat[chatId] ?? null;
     const eventName = chatId === 'everyone' ? 'group:send' : 'dm:send';
-    const payload = chatId === 'everyone' ? { text } : { toId: chatId, text };
+    const payload =
+      chatId === 'everyone'
+        ? { text, ...(replyTo ? { replyTo } : {}) }
+        : { toId: chatId, text, ...(replyTo ? { replyTo } : {}) };
 
     return new Promise((resolve) => {
       socket.emit(eventName, payload, (ack) => {
@@ -722,15 +1162,23 @@ export const useChatStore = create((set, get) => ({
               ? existing
               : [...existing, sentMsg];
 
+            const nextReplying = { ...curr.replyingToByChat };
+            delete nextReplying[chatId];
+
             return {
               messagesByChat: {
                 ...curr.messagesByChat,
                 [chatId]: deduped,
               },
+              lastActivityByChat: {
+                ...curr.lastActivityByChat,
+                [chatId]: Date.now(),
+              },
               draftsByChat: {
                 ...curr.draftsByChat,
                 [chatId]: '',
               },
+              replyingToByChat: nextReplying,
               sendError: null,
             };
           });
@@ -741,6 +1189,105 @@ export const useChatStore = create((set, get) => ({
           resolve({ ok: false, error: errorMsg });
         }
       });
+    });
+  },
+
+  editMessage: (chatId, messageId, newText) => {
+    const state = get();
+    if (!state.me || !socket.connected) {
+      const err = 'Reconnecting to server. Cannot edit right now.';
+      state.setSendError(err);
+      return Promise.resolve({ ok: false, error: err });
+    }
+
+    return new Promise((resolve) => {
+      socket.emit('message:edit', { chatId, messageId, text: newText }, (ack) => {
+        if (ack?.ok) {
+          get().handleMessageEdited({
+            chatId,
+            messageId,
+            text: ack.text,
+            editedAt: ack.editedAt,
+            fromId: state.me.id,
+          });
+          set((curr) => {
+            const nextEditing = { ...curr.editingByChat };
+            delete nextEditing[chatId];
+            return {
+              editingByChat: nextEditing,
+              draftsByChat: {
+                ...curr.draftsByChat,
+                [chatId]: '',
+              },
+              sendError: null,
+            };
+          });
+          resolve({ ok: true });
+        } else {
+          const errorMsg = ack?.error || 'Message could not be edited.';
+          get().setSendError(errorMsg);
+          resolve({ ok: false, error: errorMsg });
+        }
+      });
+    });
+  },
+
+  deleteMessage: (chatId, messageId) => {
+    const state = get();
+    if (!state.me || !socket.connected) {
+      const err = 'Reconnecting to server. Cannot delete right now.';
+      state.setSendError(err);
+      return Promise.resolve({ ok: false, error: err });
+    }
+
+    return new Promise((resolve) => {
+      socket.emit('message:delete', { chatId, messageId }, (ack) => {
+        if (ack?.ok) {
+          get().handleMessageDeleted({
+            chatId,
+            messageId,
+            fromId: state.me.id,
+          });
+          get().showToast('Message deleted', 'info');
+          resolve({ ok: true });
+        } else {
+          const errorMsg = ack?.error || 'Message could not be deleted.';
+          get().setSendError(errorMsg);
+          resolve({ ok: false, error: errorMsg });
+        }
+      });
+    });
+  },
+
+  toggleReaction: (chatId, messageId, emoji) => {
+    const state = get();
+    if (!state.me || !socket.connected || !chatId || !messageId || !emoji) {
+      return;
+    }
+
+    // Optimistic toggle immediately for snappy UX
+    get().handleMessageReaction({
+      chatId,
+      messageId,
+      emoji,
+      userId: state.me.id,
+      userName: state.me.name,
+    });
+
+    socket.emit('message:react', { chatId, messageId, emoji }, (ack) => {
+      if (!ack?.ok) {
+        // Revert optimistic update on failure
+        get().handleMessageReaction({
+          chatId,
+          messageId,
+          emoji,
+          userId: state.me.id,
+          userName: state.me.name,
+        });
+        if (ack?.error) {
+          get().setSendError(ack.error);
+        }
+      }
     });
   },
 
@@ -803,6 +1350,7 @@ export const useChatStore = create((set, get) => ({
     }
 
     const transferId = generateTransferId();
+    const previewUrl = createSafeImagePreviewUrl(file);
     registerOutgoingFile(transferId, file);
 
     return new Promise((resolve) => {
@@ -834,6 +1382,7 @@ export const useChatStore = create((set, get) => ({
               bytesTransferred: 0,
               bytesRemaining: offer.size,
               speedBps: 0,
+              ...(previewUrl ? { previewUrl } : {}),
             };
 
             set((curr) => {
@@ -846,12 +1395,23 @@ export const useChatStore = create((set, get) => ({
                   ...curr.messagesByChat,
                   [chatId]: [...existing, fileMsg],
                 },
+                lastActivityByChat: {
+                  ...curr.lastActivityByChat,
+                  [chatId]: Date.now(),
+                },
                 sendError: null,
               };
             });
             resolve({ ok: true, offer });
           } else {
             removeOutgoingFile(transferId);
+            if (previewUrl) {
+              try {
+                URL.revokeObjectURL(previewUrl);
+              } catch {
+                // Ignore revoke error
+              }
+            }
             const errorMsg = ack?.error || 'Could not send file offer.';
             get().setSendError(errorMsg);
             resolve({ ok: false, error: errorMsg });
@@ -861,7 +1421,8 @@ export const useChatStore = create((set, get) => ({
     });
   },
 
-  handleFileOffer: (offer) =>
+  handleFileOffer: (offer) => {
+    let shouldChime = false;
     set((state) => {
       if (!offer?.transferId || !offer.fromId) return state;
       const chatId = offer.fromId;
@@ -888,11 +1449,20 @@ export const useChatStore = create((set, get) => ({
         speedBps: 0,
       };
 
-      const shouldIncrementUnread = state.activeChatId !== chatId;
+      const isActiveAndVisible = state.activeChatId === chatId && isTabVisible();
+      const shouldIncrementUnread = !isActiveAndVisible;
+      if (shouldIncrementUnread && state.soundEnabled) {
+        shouldChime = true;
+      }
+
       return {
         messagesByChat: {
           ...state.messagesByChat,
           [chatId]: [...existing, fileMsg],
+        },
+        lastActivityByChat: {
+          ...state.lastActivityByChat,
+          [chatId]: Date.now(),
         },
         unreadCounts: shouldIncrementUnread
           ? {
@@ -901,7 +1471,12 @@ export const useChatStore = create((set, get) => ({
             }
           : state.unreadCounts,
       };
-    }),
+    });
+
+    if (shouldChime) {
+      playMessageSound();
+    }
+  },
 
   respondToFileOffer: (chatId, transferId, accepted) => {
     const state = get();

@@ -4,6 +4,7 @@ import { initSocketListeners } from './lib/socket.js';
 import { useChatStore } from './store/useChatStore.js';
 import ConnectionBanner from './components/ConnectionBanner.jsx';
 import JoinScreen from './components/JoinScreen.jsx';
+import ToastBanner from './components/ToastBanner.jsx';
 import WorkspaceHeader from './components/WorkspaceHeader.jsx';
 import ParticipantsPanel from './components/ParticipantsPanel.jsx';
 import ChatWindow from './components/ChatWindow.jsx';
@@ -30,9 +31,16 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     window.addEventListener('focus', handleVisibilityOrFocus);
+    const handleStorage = (e) => {
+      if (e.key === 'huddle-theme' || e.key === null) {
+        useChatStore.getState().syncThemeFromSystemOrStorage();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('storage', handleStorage);
     };
   }, [markActiveChatRead]);
 
@@ -87,6 +95,7 @@ export default function App() {
       }
 
       if (e.key === 'Escape') {
+        if (e.defaultPrevented) return;
         if (activeEl === searchInputRef.current) {
           if (searchQuery) {
             setSearchQuery('');
@@ -136,6 +145,7 @@ export default function App() {
   return (
     <div className="h-dvh overflow-hidden flex flex-col bg-[var(--color-surface)] text-[var(--color-text-primary)]">
       <Analytics />
+      <ToastBanner />
       {me && <ConnectionBanner />}
 
       {!me ? (

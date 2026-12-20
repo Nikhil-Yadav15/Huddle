@@ -4,8 +4,23 @@ const JOINED_ROOM = 'joined';
 const TYPING_TTL_MS = 5000;
 const MAX_NAME_LENGTH = 32;
 const MAX_TEXT_LENGTH = 4000;
+const MAX_REPLY_SNIPPET_LENGTH = 160;
+const MAX_REASON_LENGTH = 64;
+const MAX_MESSAGE_META_ENTRIES = 5000;
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const MAX_FILE_NAME_LENGTH = 180;
+const ALLOWED_REACTION_EMOJIS = new Set([
+  '👍',
+  '❤️',
+  '😂',
+  '😮',
+  '🔥',
+  '🎉',
+  '👀',
+  '🙌',
+  '😢',
+  '🙏',
+]);
 const RATE_LIMIT_ERROR =
   "You're sending messages too fast. Try again in a moment.";
 const FILE_RATE_LIMIT_ERROR =
@@ -84,6 +99,41 @@ function sanitizeTransferId(raw) {
   return TRANSFER_ID_REGEX.test(raw) ? raw : null;
 }
 
+function sanitizeReason(raw) {
+  if (typeof raw !== 'string') return 'Cancelled';
+  const cleaned = raw
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_REASON_LENGTH);
+  return cleaned || 'Cancelled';
+}
+
+function sanitizeReplyTo(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = sanitizeTransferId(raw.id);
+  const fromName = sanitizeName(raw.fromName);
+  const fromId = typeof raw.fromId === 'string' && raw.fromId.length <= 64 ? raw.fromId : null;
+  if (!id || !fromName) return null;
+
+  const kind = raw.kind === 'file' ? 'file' : 'text';
+  if (kind === 'file') {
+    const fileName = sanitizeFileName(raw.text || raw.name) || 'Attachment';
+    return { id, fromId, fromName, kind: 'file', text: fileName };
+  }
+
+  const rawText = typeof raw.text === 'string' ? raw.text : '';
+  const snippet = rawText
+    .replace(/\r\n?/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_REPLY_SNIPPET_LENGTH);
+  if (!snippet) return null;
+
+  return { id, fromId, fromName, kind: 'text', text: snippet };
+}
+
 function isValidWebRtcSignal(signal) {
   if (!signal || typeof signal !== 'object') return false;
   if (signal.sdp && typeof signal.sdp === 'object') {
@@ -125,6 +175,34 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
   const activeNames = new Map();
   /** @type {Map<string, Map<string, ReturnType<typeof setTimeout>>>} */
   const typingTimers = new Map();
+  /**
+   * Ephemeral ownership metadata ONLY (no message text is ever stored).
+   * @type {Map<string, { fromId: string, targetId: string, isGroup: boolean, createdAt: number }>}
+   */
+  const messageMeta = new Map();
+
+  function recordMessageMeta(messageId, fromId, targetId, isGroup) {
+    if (messageMeta.size >= MAX_MESSAGE_META_ENTRIES) {
+      const oldestKey = messageMeta.keys().next().value;
+      if (oldestKey !== undefined) {
+        messageMeta.delete(oldestKey);
+      }
+    }
+    messageMeta.set(messageId, {
+      fromId,
+      targetId,
+      isGroup,
+      createdAt: Date.now(),
+    });
+  }
+
+  function pruneUserMessageMeta(userId) {
+    for (const [msgId, meta] of messageMeta.entries()) {
+      if (meta.fromId === userId || (!meta.isGroup && meta.targetId === userId)) {
+        messageMeta.delete(msgId);
+      }
+    }
+  }
 
   function getParticipantsList() {
     return Array.from(participantsById.values(), ({ id, name }) => ({
@@ -338,6 +416,8 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
 
       clearTypingForTarget(sender, target.id, true);
 
+      const replyTo = sanitizeReplyTo(payload?.replyTo);
+
       const message = {
         id: randomUUID(),
         fromId: sender.id,
@@ -345,8 +425,10 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
         fromName: sender.name,
         text,
         timestamp: new Date().toISOString(),
+        ...(replyTo ? { replyTo } : {}),
       };
 
+      recordMessageMeta(message.id, sender.id, target.id, false);
       io.to(target.socketId).emit('dm:receive', message);
       log?.info('CHAT', 'DM routed', {
         msgId: message.id.slice(0, 8),
@@ -448,14 +530,18 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
 
       clearTypingForTarget(sender, 'everyone', true);
 
+      const replyTo = sanitizeReplyTo(payload?.replyTo);
+
       const message = {
         id: randomUUID(),
         fromId: sender.id,
         fromName: sender.name,
         text,
         timestamp: new Date().toISOString(),
+        ...(replyTo ? { replyTo } : {}),
       };
 
+      recordMessageMeta(message.id, sender.id, 'everyone', true);
       socket.to(JOINED_ROOM).emit('group:receive', message);
       log?.info('CHAT', 'Everyone broadcast', {
         msgId: message.id.slice(0, 8),
@@ -464,6 +550,172 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
         chars: text.length,
       });
       sendAck(ack, { ok: true, message });
+    });
+
+    socket.on('message:edit', (payload, ack) => {
+      const sender = getSender(socket.id);
+      if (!sender) {
+        sendAck(ack, { ok: false, error: 'You must join before editing messages.' });
+        return;
+      }
+      if (!rateLimiter.consumeMessage(socket.id)) {
+        sendAck(ack, { ok: false, error: RATE_LIMIT_ERROR });
+        return;
+      }
+
+      const messageId = sanitizeTransferId(payload?.messageId);
+      const chatId = payload?.chatId;
+      const text = sanitizeText(payload?.text);
+      if (!messageId || !text || typeof chatId !== 'string') {
+        sendAck(ack, { ok: false, error: 'Invalid edit request.' });
+        return;
+      }
+
+      const meta = messageMeta.get(messageId);
+      if (!meta || meta.fromId !== sender.id) {
+        sendAck(ack, { ok: false, error: 'You can only edit your own messages.' });
+        return;
+      }
+
+      const editedAt = new Date().toISOString();
+
+      if (meta.isGroup && chatId === 'everyone') {
+        const update = { chatId: 'everyone', messageId, text, editedAt, fromId: sender.id };
+        socket.to(JOINED_ROOM).emit('message:edited', update);
+        sendAck(ack, { ok: true, ...update });
+        return;
+      }
+
+      if (!meta.isGroup && chatId === meta.targetId) {
+        const target = participantsById.get(meta.targetId);
+        if (!target) {
+          sendAck(ack, { ok: false, error: 'Recipient is no longer connected.' });
+          return;
+        }
+        io.to(target.socketId).emit('message:edited', {
+          chatId: sender.id,
+          messageId,
+          text,
+          editedAt,
+          fromId: sender.id,
+        });
+        sendAck(ack, {
+          ok: true,
+          chatId: target.id,
+          messageId,
+          text,
+          editedAt,
+          fromId: sender.id,
+        });
+        return;
+      }
+
+      sendAck(ack, { ok: false, error: 'Conversation mismatch.' });
+    });
+
+    socket.on('message:delete', (payload, ack) => {
+      const sender = getSender(socket.id);
+      if (!sender) {
+        sendAck(ack, { ok: false, error: 'You must join before deleting messages.' });
+        return;
+      }
+      if (!rateLimiter.consumeMessage(socket.id)) {
+        sendAck(ack, { ok: false, error: RATE_LIMIT_ERROR });
+        return;
+      }
+
+      const messageId = sanitizeTransferId(payload?.messageId);
+      const chatId = payload?.chatId;
+      if (!messageId || typeof chatId !== 'string') {
+        sendAck(ack, { ok: false, error: 'Invalid delete request.' });
+        return;
+      }
+
+      const meta = messageMeta.get(messageId);
+      if (!meta || meta.fromId !== sender.id) {
+        sendAck(ack, { ok: false, error: 'You can only delete your own messages.' });
+        return;
+      }
+
+      if (meta.isGroup && chatId === 'everyone') {
+        messageMeta.delete(messageId);
+        const update = { chatId: 'everyone', messageId, fromId: sender.id };
+        socket.to(JOINED_ROOM).emit('message:deleted', update);
+        sendAck(ack, { ok: true, ...update });
+        return;
+      }
+
+      if (!meta.isGroup && chatId === meta.targetId) {
+        messageMeta.delete(messageId);
+        const target = participantsById.get(meta.targetId);
+        if (target) {
+          io.to(target.socketId).emit('message:deleted', {
+            chatId: sender.id,
+            messageId,
+            fromId: sender.id,
+          });
+        }
+        sendAck(ack, { ok: true, chatId: meta.targetId, messageId, fromId: sender.id });
+        return;
+      }
+
+      sendAck(ack, { ok: false, error: 'Conversation mismatch.' });
+    });
+
+    socket.on('message:react', (payload, ack) => {
+      const sender = getSender(socket.id);
+      if (!sender) {
+        sendAck(ack, { ok: false, error: 'You must join first.' });
+        return;
+      }
+      if (!rateLimiter.consumeTyping(socket.id)) {
+        sendAck(ack, { ok: false, error: 'Too many reactions too quickly.' });
+        return;
+      }
+
+      const messageId = sanitizeTransferId(payload?.messageId);
+      const chatId = payload?.chatId;
+      const emoji = typeof payload?.emoji === 'string' ? payload.emoji.trim() : '';
+      if (!messageId || typeof chatId !== 'string' || !ALLOWED_REACTION_EMOJIS.has(emoji)) {
+        sendAck(ack, { ok: false, error: 'Invalid reaction.' });
+        return;
+      }
+
+      if (chatId === 'everyone') {
+        const update = {
+          chatId: 'everyone',
+          messageId,
+          emoji,
+          userId: sender.id,
+          userName: sender.name,
+        };
+        socket.to(JOINED_ROOM).emit('message:reaction', update);
+        sendAck(ack, { ok: true, ...update });
+        return;
+      }
+
+      const target =
+        chatId !== sender.id ? participantsById.get(chatId) : null;
+      if (!target) {
+        sendAck(ack, { ok: false, error: 'Recipient is not currently connected.' });
+        return;
+      }
+
+      io.to(target.socketId).emit('message:reaction', {
+        chatId: sender.id,
+        messageId,
+        emoji,
+        userId: sender.id,
+        userName: sender.name,
+      });
+      sendAck(ack, {
+        ok: true,
+        chatId: target.id,
+        messageId,
+        emoji,
+        userId: sender.id,
+        userName: sender.name,
+      });
     });
 
     socket.on('typing:start', (payload) => {
@@ -618,6 +870,10 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
     });
 
     socket.on('file:respond', (payload, ack) => {
+      if (!rateLimiter.consumeSignal(socket.id)) {
+        sendAck(ack, { ok: false, error: 'Too many requests.' });
+        return;
+      }
       const sender = getSender(socket.id);
       if (!sender) {
         sendAck(ack, { ok: false, error: 'You must join first.' });
@@ -660,6 +916,7 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
     });
 
     socket.on('file:cancel', (payload) => {
+      if (!rateLimiter.consumeSignal(socket.id)) return;
       const sender = getSender(socket.id);
       if (!sender) return;
 
@@ -675,7 +932,7 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
       const transferId = sanitizeTransferId(payload?.transferId);
       if (!transferId) return;
 
-      const reason = sanitizeName(payload?.reason) || 'Cancelled';
+      const reason = sanitizeReason(payload?.reason);
       io.to(target.socketId).emit('file:cancelled', {
         transferId,
         fromId: sender.id,
@@ -722,6 +979,7 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
       if (userId) {
         departedUser = participantsById.get(userId) || null;
         clearAllTypingForUser(departedUser);
+        pruneUserMessageMeta(userId);
 
         socketIdToUserId.delete(socket.id);
         participantsById.delete(userId);
@@ -757,4 +1015,19 @@ export function registerSocketHandlers(io, rateLimiter, log = null) {
       }
     });
   });
+
+  function cleanup() {
+    for (const userTimers of typingTimers.values()) {
+      for (const timer of userTimers.values()) {
+        clearTimeout(timer);
+      }
+    }
+    typingTimers.clear();
+    messageMeta.clear();
+  }
+
+  return {
+    getOnlineCount: () => participantsById.size,
+    cleanup,
+  };
 }

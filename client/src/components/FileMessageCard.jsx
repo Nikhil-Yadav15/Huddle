@@ -8,17 +8,22 @@ import {
   FileArchive,
   FileText,
   Image as ImageIcon,
+  Maximize2,
   X,
 } from 'lucide-react';
+import { formatEta } from '../lib/formatters.js';
 import {
   SAFE_IMAGE_MIME_TYPES,
   formatBytes,
   formatSpeed,
 } from '../lib/webrtcTransfer.js';
 
-function pickFileIcon(mimeType) {
+function pickFileMeta(mimeType) {
   if (SAFE_IMAGE_MIME_TYPES.has(mimeType) || mimeType?.startsWith('image/')) {
-    return ImageIcon;
+    return {
+      Icon: ImageIcon,
+      tone: 'bg-[#E8FCF3] text-[#045C3E] border-[#8CE9C4] dark:bg-[#0D2D20] dark:text-[#6BFFBE] dark:border-[#1C704E]',
+    };
   }
   if (
     mimeType?.includes('zip') ||
@@ -26,16 +31,25 @@ function pickFileIcon(mimeType) {
     mimeType?.includes('compressed') ||
     mimeType?.includes('archive')
   ) {
-    return FileArchive;
+    return {
+      Icon: FileArchive,
+      tone: 'bg-[#FEF9EC] text-[#854D0E] border-[#FDE68A] dark:bg-[#2A2210] dark:text-[#FCD34D] dark:border-[#5C4716]',
+    };
   }
   if (
     mimeType?.startsWith('text/') ||
     mimeType === 'application/pdf' ||
     mimeType === 'application/json'
   ) {
-    return FileText;
+    return {
+      Icon: FileText,
+      tone: 'bg-[#F0F9FF] text-[#075985] border-[#BAE6FD] dark:bg-[#132330] dark:text-[#7DD3FC] dark:border-[#1E3B52]',
+    };
   }
-  return File;
+  return {
+    Icon: File,
+    tone: 'bg-[var(--color-surface)] text-[var(--color-accent)] border-[var(--color-border)]',
+  };
 }
 
 export default function FileMessageCard({
@@ -46,10 +60,11 @@ export default function FileMessageCard({
   onAccept,
   onDecline,
   onCancel,
+  onOpenImage,
 }) {
   const [responding, setResponding] = useState(false);
 
-  const Icon = pickFileIcon(message.mimeType);
+  const { Icon, tone } = pickFileMeta(message.mimeType);
   const totalSize = Number(message.size) || 0;
   const transferred = Number(message.bytesTransferred) || 0;
   const remaining =
@@ -58,11 +73,17 @@ export default function FileMessageCard({
       : Math.max(0, totalSize - transferred);
   const progress = Math.max(0, Math.min(100, Number(message.progress) || 0));
   const speedText = formatSpeed(message.speedBps);
-  const canPreviewImage =
-    !isOwn &&
-    message.status === 'completed' &&
-    Boolean(message.blobUrl) &&
-    SAFE_IMAGE_MIME_TYPES.has(message.mimeType);
+  const etaText = formatEta(remaining, message.speedBps);
+
+  const previewSrc = !isOwn
+    ? message.status === 'completed' && SAFE_IMAGE_MIME_TYPES.has(message.mimeType)
+      ? message.blobUrl
+      : null
+    : SAFE_IMAGE_MIME_TYPES.has(message.mimeType)
+      ? message.previewUrl
+      : null;
+
+  const canPreviewImage = Boolean(previewSrc);
 
   const handleAccept = () => {
     if (responding || message.status !== 'pending_acceptance') return;
@@ -78,15 +99,46 @@ export default function FileMessageCard({
 
   return (
     <div
-      className={`min-w-0 w-full max-w-[min(82dvw,22rem)] sm:max-w-[24rem] rounded-xl px-3.5 py-3 border space-y-2.5 ${
+      style={{ boxShadow: 'var(--shadow-card)' }}
+      className={`min-w-0 w-full max-w-[min(82dvw,22rem)] sm:max-w-[24rem] rounded-2xl px-3.5 py-3 border space-y-2.5 ${
         isOwn
           ? 'bg-[var(--color-accent-subtle)] border-[var(--color-accent-border)] text-[var(--color-text-primary)]'
           : 'bg-[var(--color-elevated)] border-[var(--color-border)] text-[var(--color-text-primary)]'
       }`}
     >
+      {/* Inline image preview (both sender & completed receiver) */}
+      {canPreviewImage && (
+        <button
+          type="button"
+          onClick={() =>
+            onOpenImage?.({
+              src: previewSrc,
+              name: message.safeName || message.name,
+              downloadable: !isOwn && Boolean(message.blobUrl),
+            })
+          }
+          aria-label={`Open full preview of ${message.name}`}
+          className="group/img relative block w-full overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] cursor-zoom-in"
+        >
+          <img
+            src={previewSrc}
+            alt={message.name}
+            className="max-h-56 w-full object-cover transition-transform duration-200 group-hover/img:scale-[1.02]"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-black/55 text-white opacity-0 group-hover/img:opacity-100 transition-opacity backdrop-blur-sm"
+          >
+            <Maximize2 size={13} strokeWidth={2} />
+          </span>
+        </button>
+      )}
+
       {/* File metadata header */}
       <div className="flex items-start gap-2.5 min-w-0">
-        <span className="shrink-0 flex items-center justify-center h-9 w-9 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-accent)]">
+        <span
+          className={`shrink-0 flex items-center justify-center h-9 w-9 rounded-lg border ${tone}`}
+        >
           <Icon size={18} strokeWidth={1.75} />
         </span>
 
@@ -115,7 +167,7 @@ export default function FileMessageCard({
       {message.status === 'pending_acceptance' && !isOwn && (
         <div className="space-y-2 pt-0.5">
           <p className="text-xs text-[var(--color-text-body)]">
-            Direct file from {message.fromName || peerName} — accept to receive peer-to-peer.
+            Direct P2P file from {message.fromName || peerName} — accept to receive straight to your device.
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -123,7 +175,7 @@ export default function FileMessageCard({
               disabled={responding}
               onClick={handleAccept}
               aria-label={`Accept file ${message.name}`}
-              className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] disabled:opacity-60 px-3 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
+              className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] disabled:opacity-60 px-3 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
             >
               <Check size={14} strokeWidth={2} />
               <span>Accept</span>
@@ -133,7 +185,7 @@ export default function FileMessageCard({
               disabled={responding}
               onClick={handleDecline}
               aria-label={`Decline file ${message.name}`}
-              className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-bg)] hover:border-[var(--color-border-strong)] disabled:opacity-60 px-3 py-2 text-xs font-medium text-[var(--color-text-primary)] transition-colors cursor-pointer"
+              className="min-h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-bg)] hover:border-[var(--color-border-strong)] disabled:opacity-60 px-3 py-2 text-xs font-medium text-[var(--color-text-primary)] transition-colors cursor-pointer"
             >
               <X size={14} strokeWidth={1.75} />
               <span>Decline</span>
@@ -151,7 +203,7 @@ export default function FileMessageCard({
             type="button"
             onClick={onCancel}
             aria-label={`Cancel sending ${message.name}`}
-            className="min-h-9 inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-body)] transition-colors cursor-pointer"
+            className="min-h-8 inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-body)] transition-colors cursor-pointer"
           >
             <X size={13} strokeWidth={1.75} />
             <span>Cancel</span>
@@ -163,7 +215,7 @@ export default function FileMessageCard({
       {message.status === 'connecting' && (
         <div className="space-y-2 pt-0.5">
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]">
-            <div className="h-full w-1/3 rounded-full bg-[var(--color-accent)] animate-pulse" />
+            <div className="h-full w-2/5 rounded-full bg-[var(--color-accent)] animate-pulse" />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-[var(--color-text-muted)]">
@@ -173,7 +225,7 @@ export default function FileMessageCard({
               type="button"
               onClick={onCancel}
               aria-label={`Cancel transfer ${message.name}`}
-              className="min-h-9 inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-body)] transition-colors cursor-pointer"
+              className="min-h-8 inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-body)] transition-colors cursor-pointer"
             >
               <X size={13} strokeWidth={1.75} />
               <span>Cancel</span>
@@ -194,7 +246,7 @@ export default function FileMessageCard({
             className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]"
           >
             <div
-              className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-100"
+              className="h-full rounded-full bg-[var(--color-accent-solid)] dark:bg-[var(--color-accent)] transition-[width] duration-100"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -202,13 +254,18 @@ export default function FileMessageCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 font-mono tabular-nums text-[11px] text-[var(--color-text-body)]">
               <span>
-                {formatBytes(transferred)} {isOwn ? 'sent' : 'received'} ·{' '}
-                {formatBytes(remaining)} left ({progress}%)
+                {formatBytes(transferred)} {isOwn ? 'sent' : 'received'} ({progress}%)
               </span>
               {speedText && (
                 <span className="text-[var(--color-text-muted)]">
                   {' '}
                   · {speedText}
+                </span>
+              )}
+              {etaText && (
+                <span className="text-[var(--color-text-muted)]">
+                  {' '}
+                  · {etaText}
                 </span>
               )}
             </div>
@@ -228,20 +285,12 @@ export default function FileMessageCard({
 
       {/* Completed */}
       {message.status === 'completed' && (
-        <div className="space-y-2.5 pt-0.5">
-          {canPreviewImage && (
-            <img
-              src={message.blobUrl}
-              alt={message.name}
-              className="max-h-56 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] object-contain"
-            />
-          )}
-
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           {!isOwn && message.blobUrl ? (
             <a
               href={message.blobUrl}
               download={message.safeName || message.name}
-              className="min-h-10 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] px-3.5 py-2 text-xs font-medium text-white transition-colors"
+              className="min-h-9 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] px-3.5 py-2 text-xs font-medium text-white transition-colors"
             >
               <Download size={14} strokeWidth={1.75} />
               <span>Download</span>
@@ -251,9 +300,16 @@ export default function FileMessageCard({
               <CheckCircle2 size={14} strokeWidth={1.75} />
               <span>
                 Sent via P2P · {formatBytes(totalSize)}
-                {message.verified ? ' · Verified' : ''}
+                {message.verified ? ' · SHA-256 verified' : ''}
               </span>
             </div>
+          )}
+
+          {!isOwn && message.verified && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-subtle)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--color-accent-on-subtle)]">
+              <CheckCircle2 size={11} strokeWidth={2} />
+              Verified
+            </span>
           )}
         </div>
       )}

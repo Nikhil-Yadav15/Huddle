@@ -12,6 +12,15 @@ export const SAFE_IMAGE_MIME_TYPES = new Set([
   'image/gif',
 ]);
 
+export function createSafeImagePreviewUrl(file) {
+  if (!file || !SAFE_IMAGE_MIME_TYPES.has(file.type)) return null;
+  try {
+    return URL.createObjectURL(file);
+  } catch {
+    return null;
+  }
+}
+
 /** @type {Map<string, File>} */
 const outgoingFiles = new Map();
 /** @type {Map<string, object>} */
