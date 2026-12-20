@@ -408,11 +408,24 @@ export default function CallOverlay() {
               {screenShareAvailable && (
                 <button
                   type="button"
+                  disabled={activeCall.remoteScreenSharing && !activeCall.screenSharing}
                   onClick={toggleCallScreenShare}
-                  aria-label={activeCall.screenSharing ? 'Stop sharing screen' : 'Share screen'}
+                  aria-label={
+                    activeCall.remoteScreenSharing && !activeCall.screenSharing
+                      ? `${activeCall.peerName} is sharing screen`
+                      : activeCall.screenSharing
+                        ? 'Stop sharing screen'
+                        : 'Share screen'
+                  }
                   aria-pressed={activeCall.screenSharing}
-                  title={activeCall.screenSharing ? 'Stop sharing' : 'Share screen'}
-                  className={`hidden sm:inline-flex h-12 w-12 items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${
+                  title={
+                    activeCall.remoteScreenSharing && !activeCall.screenSharing
+                      ? `${activeCall.peerName} is currently sharing their screen`
+                      : activeCall.screenSharing
+                        ? 'Stop sharing'
+                        : 'Share screen'
+                  }
+                  className={`inline-flex h-12 w-12 items-center justify-center rounded-full transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                     activeCall.screenSharing
                       ? 'bg-[var(--color-accent-solid)] text-white hover:bg-[var(--color-accent-solid-hover)]'
                       : 'bg-white/12 text-white hover:bg-white/20'

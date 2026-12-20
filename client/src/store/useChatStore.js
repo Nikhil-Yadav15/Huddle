@@ -2235,19 +2235,39 @@ export const useChatStore = create((set, get) => ({
   },
 
   handleCallMediaState: ({ callId, micEnabled, camEnabled, screenSharing }) => {
+    let shouldYieldScreenShare = false;
+    let peerName = '';
+
     set((curr) => {
       if (curr.activeCall?.callId !== callId) return curr;
+      const remoteSharing = Boolean(screenSharing);
+      // Deterministic tie-breaker if both peers start screen sharing at the exact same moment:
+      // caller keeps sharing, callee yields cleanly.
+      if (
+        remoteSharing &&
+        curr.activeCall.screenSharing &&
+        curr.activeCall.direction === 'incoming'
+      ) {
+        shouldYieldScreenShare = true;
+        peerName = curr.activeCall.peerName;
+      }
+
       return {
         activeCall: {
           ...curr.activeCall,
           remoteMic: Boolean(micEnabled),
           remoteCam: Boolean(camEnabled),
-          remoteScreenSharing: Boolean(screenSharing),
+          remoteScreenSharing: remoteSharing,
           mediaType:
-            camEnabled || screenSharing ? 'video' : curr.activeCall.mediaType,
+            camEnabled || remoteSharing ? 'video' : curr.activeCall.mediaType,
         },
       };
     });
+
+    if (shouldYieldScreenShare) {
+      stopScreenShare();
+      get().showToast(`${peerName} started sharing their screen first.`, 'info');
+    }
   },
 
   toggleCallMic: () => {
@@ -2311,16 +2331,34 @@ export const useChatStore = create((set, get) => ({
       return;
     }
 
+    if (call.remoteScreenSharing) {
+      get().showToast(`${call.peerName} is currently sharing their screen.`, 'info');
+      return;
+    }
+
     const res = await startScreenShare();
     if (!res.ok) {
       if (res.error) get().showToast(res.error, 'info');
       return;
     }
+
+    // Re-check in case peer started sharing while picker was open
+    const latest = get().activeCall;
+    if (!latest || latest.callId !== call.callId) {
+      await stopScreenShare();
+      return;
+    }
+    if (latest.remoteScreenSharing && latest.direction === 'incoming') {
+      await stopScreenShare();
+      get().showToast(`${latest.peerName} is currently sharing their screen.`, 'info');
+      return;
+    }
+
     const updated = {
-      ...call,
+      ...latest,
       screenSharing: true,
       mediaType: 'video',
-      mediaVersion: (call.mediaVersion || 0) + 1,
+      mediaVersion: (latest.mediaVersion || 0) + 1,
     };
     set({ activeCall: updated });
     emitCallMediaState(updated);

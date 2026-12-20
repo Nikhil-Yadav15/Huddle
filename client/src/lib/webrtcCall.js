@@ -651,7 +651,15 @@ export async function startScreenShare() {
       await createAndSendCallOffer(session.callId);
     }
     return { ok: true, screenStream: displayStream };
-  } catch {
+  } catch (err) {
+    const name = err?.name || '';
+    if (name === 'NotSupportedError' || name === 'TypeError') {
+      return {
+        ok: false,
+        error: 'Screen sharing is not supported on this device or browser.',
+      };
+    }
+    // User cancelled picker or denied permission
     return { ok: false };
   }
 }
