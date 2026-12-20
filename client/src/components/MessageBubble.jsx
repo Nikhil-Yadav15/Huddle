@@ -969,7 +969,7 @@ export default function MessageBubble({
 
       {firstLinkUrl && (
         <div
-          className={`mt-1.5 max-w-[min(82dvw,22rem)] sm:max-w-sm w-full ${
+          className={`max-w-[min(82dvw,22rem)] sm:max-w-sm w-full ${
             showSenderName && !isOwn ? 'pl-9' : ''
           }`}
         >

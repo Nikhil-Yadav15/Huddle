@@ -28,7 +28,7 @@ A fast, private, real-time chat app that works right in your browser—no sign-u
 - **P2P Voice Notes**: Tap the **mic** button in an empty 1-on-1 composer to record up to **60 seconds** with a live waveform. Voice notes transfer directly peer-to-peer and play inline with a scrubbable waveform bar, duration readout, **`1x / 1.5x / 2x`** speed toggle, and download option.
 - **1-on-1 Audio & Video Calls (Direct P2P)**: Tap the **phone** or **video** button in any online 1-on-1 chat header to call directly—zero audio or video bytes touch the server.
   - Answer incoming video calls with **video** or **audio only**, or decline with one tap.
-  - Includes **mute**, **camera on/off** (including upgrading an audio call to video), **flip camera** on mobile, **screen share** on desktop, a **tap-to-swap** self-view preview, and synthesized ringtones.
+  - Includes **mute**, **camera on/off** (including upgrading an audio call to video), **flip camera** on mobile, **screen share** (with a one-presenter-at-a-time guardrail; shown automatically on browsers/devices that support `getDisplayMedia`), a **tap-to-swap** self-view preview, and synthesized ringtones.
   - **Minimize** an active call into a floating corner pill so you can keep texting and sharing files while talking.
 - **Search Everywhere**:
   - Press `/` to filter people by name or ID in the sidebar (with activity sorting, typing dots, and `Draft:` previews).

@@ -175,7 +175,7 @@ export default function FormattingToolbar({
     <div
       role="toolbar"
       aria-label="Message formatting"
-      className="flex items-center gap-1 border-b border-[var(--color-border)] bg-[var(--color-surface)]/70 px-2 py-1 min-w-0 rounded-t-2xl"
+      className="flex items-center gap-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]/85 px-2 py-1 min-w-0"
     >
       <div className="flex flex-1 min-w-0 items-center gap-0.5 overflow-x-auto py-0.5">
         {FORMAT_ACTIONS.map((action) => {

@@ -271,12 +271,30 @@ export default function ParticipantsPanel({ searchQuery = '' }) {
             <button
               type="button"
               onClick={() => setActiveChat('everyone')}
-              className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl text-left hover:bg-[var(--color-surface)] cursor-pointer"
+              aria-current={activeChatId === 'everyone' ? 'page' : undefined}
+              className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+                activeChatId === 'everyone'
+                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-on-subtle)] border border-[var(--color-accent-border)]'
+                  : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] border border-transparent'
+              }`}
             >
-              <span className="flex items-center justify-center h-9 w-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)]">
-                <Users size={16} strokeWidth={1.75} />
-              </span>
-              <span className="text-sm font-medium">Everyone</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`flex items-center justify-center h-9 w-9 rounded-full ${
+                    activeChatId === 'everyone'
+                      ? 'bg-[var(--color-accent-solid)] text-white'
+                      : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-body)]'
+                  }`}
+                >
+                  <Users size={16} strokeWidth={1.75} />
+                </span>
+                <span className="text-sm font-medium truncate">Everyone</span>
+              </div>
+              {everyoneUnread > 0 && (
+                <span className="shrink-0 font-mono tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--color-accent-solid)] text-white">
+                  {everyoneUnread > 99 ? '99+' : everyoneUnread}
+                </span>
+              )}
             </button>
           </section>
         )}
