@@ -438,45 +438,145 @@ export async function setLocalCameraEnabled(enabled) {
   }
 }
 
+async function openCameraTrack({ facingMode, deviceId }) {
+  const baseVideo = {
+    width: { ideal: 1280, max: 1920 },
+    height: { ideal: 720, max: 1080 },
+  };
+
+  if (deviceId) {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { ...baseVideo, deviceId: { exact: deviceId } },
+      audio: false,
+    });
+    return stream.getVideoTracks()[0] || null;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { ...baseVideo, facingMode: { exact: facingMode } },
+      audio: false,
+    });
+    return stream.getVideoTracks()[0] || null;
+  } catch {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { ...baseVideo, facingMode: { ideal: facingMode } },
+      audio: false,
+    });
+    return stream.getVideoTracks()[0] || null;
+  }
+}
+
 export async function flipLocalCamera() {
   const session = current;
   if (!session || session.closed || !session.cameraTrack || session.screenTrack) {
     return { ok: false };
   }
 
-  const nextFacing = session.facingMode === 'user' ? 'environment' : 'user';
+  const prevFacing = session.facingMode;
+  const nextFacing = prevFacing === 'user' ? 'environment' : 'user';
+  const oldTrack = session.cameraTrack;
+  const oldDeviceId = oldTrack.getSettings?.()?.deviceId || null;
+
+  const videoSender = session.pc
+    .getSenders()
+    .find((s) => s.track === oldTrack || s.track?.kind === 'video');
+
+  // Inspect available cameras before releasing the active track
+  let altDeviceId = null;
   try {
-    const nextStream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { exact: nextFacing },
-        width: { ideal: 1280, max: 1920 },
-        height: { ideal: 720, max: 1080 },
-      },
-      audio: false,
-    });
-    const nextTrack = nextStream.getVideoTracks()[0];
-    if (!nextTrack) return { ok: false };
+    const devices = await navigator.mediaDevices.enumerateDevices?.();
+    const videoInputs = (devices || []).filter((d) => d.kind === 'videoinput');
+    if (videoInputs.length === 1) {
+      return { ok: false, error: 'Only one camera detected on this device.' };
+    }
+    if (videoInputs.length > 1) {
+      const labelMatcher =
+        nextFacing === 'environment'
+          ? /back|rear|environment/i
+          : /front|user|face/i;
+      const byLabel = videoInputs.find(
+        (d) => d.deviceId !== oldDeviceId && labelMatcher.test(d.label || '')
+      );
+      const anyOther = videoInputs.find((d) => d.deviceId !== oldDeviceId);
+      altDeviceId = (byLabel || anyOther)?.deviceId || null;
+    }
+  } catch {
+    // Proceed with facingMode constraints
+  }
+
+  // IMPORTANT: Release current hardware camera lock BEFORE opening the other lens
+  // (required by iOS Safari and many Android Chrome devices).
+  try {
+    session.localStream.removeTrack(oldTrack);
+    oldTrack.stop();
+  } catch {
+    // Ignore stop errors
+  }
+
+  let nextTrack = null;
+  try {
+    // Prefer explicit opposite facingMode first, then alternate deviceId
+    try {
+      nextTrack = await openCameraTrack({ facingMode: nextFacing });
+      // If browser silently gave us the exact same deviceId, try the alternate lens
+      if (
+        nextTrack &&
+        altDeviceId &&
+        nextTrack.getSettings?.()?.deviceId === oldDeviceId
+      ) {
+        nextTrack.stop();
+        nextTrack = await openCameraTrack({ deviceId: altDeviceId });
+      }
+    } catch {
+      if (altDeviceId) {
+        nextTrack = await openCameraTrack({ deviceId: altDeviceId });
+      } else {
+        throw new Error('No alternate camera available');
+      }
+    }
+
+    if (!nextTrack) {
+      throw new Error('Could not acquire alternate camera');
+    }
     if (session.closed) {
       nextTrack.stop();
       return { ok: false };
     }
 
-    const oldTrack = session.cameraTrack;
-    const videoSender = session.pc
-      .getSenders()
-      .find((s) => s.track === oldTrack || s.track?.kind === 'video');
     if (videoSender) {
       await videoSender.replaceTrack(nextTrack);
+    } else {
+      session.pc.addTrack(nextTrack, session.localStream);
+      await createAndSendCallOffer(session.callId);
     }
 
-    session.localStream.removeTrack(oldTrack);
-    oldTrack.stop();
     session.localStream.addTrack(nextTrack);
     session.cameraTrack = nextTrack;
-    session.facingMode = nextFacing;
+    const reportedFacing = nextTrack.getSettings?.()?.facingMode;
+    session.facingMode =
+      reportedFacing === 'user' || reportedFacing === 'environment'
+        ? reportedFacing
+        : nextFacing;
 
-    return { ok: true, facingMode: nextFacing };
+    return { ok: true, facingMode: session.facingMode };
   } catch {
+    // Recover previous camera so the user isn't left with a blank feed
+    try {
+      const recovered = await openCameraTrack({
+        facingMode: prevFacing,
+        deviceId: oldDeviceId,
+      });
+      if (recovered && !session.closed) {
+        if (videoSender) {
+          await videoSender.replaceTrack(recovered);
+        }
+        session.localStream.addTrack(recovered);
+        session.cameraTrack = recovered;
+      }
+    } catch {
+      // Recovery best-effort
+    }
     return { ok: false, error: 'Could not switch camera on this device.' };
   }
 }
