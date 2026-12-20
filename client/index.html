@@ -8,29 +8,7 @@
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#F4F7F5" />
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem('huddle-theme') || localStorage.getItem('zesting-theme');
-          var scheme = saved === 'light' || saved === 'dark' ? saved : 'light dark';
-          var meta = document.querySelector('meta[name="color-scheme"]');
-          if (meta) meta.content = scheme;
-          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var isDark = saved === 'dark' || (!saved && prefersDark);
-          document.documentElement.classList.toggle('dark', isDark);
-          var themeMeta = document.querySelector('meta[name="theme-color"]');
-          if (themeMeta) themeMeta.content = isDark ? '#111513' : '#F4F7F5';
-          var validAccents = ['emerald', 'ocean', 'amber', 'rose', 'slate'];
-          var rawAccent = localStorage.getItem('huddle-accent');
-          var accent = validAccents.indexOf(rawAccent) !== -1 ? rawAccent : 'emerald';
-          document.documentElement.dataset.accent = accent;
-          var validWallpapers = ['dots', 'grid', 'aurora', 'clean'];
-          var rawWallpaper = localStorage.getItem('huddle-wallpaper');
-          var wallpaper = validWallpapers.indexOf(rawWallpaper) !== -1 ? rawWallpaper : 'dots';
-          document.documentElement.dataset.wallpaper = wallpaper;
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <title>Huddle — Messaging Workspace</title>
     <link rel="icon" type="image/svg+xml" href="/huddle-icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
