@@ -124,7 +124,7 @@ export default function CallOverlay() {
 
   const initial = activeCall.peerName?.charAt(0).toUpperCase() || '?';
   const showRemoteVideo =
-    activeCall.status === 'connected' &&
+    (activeCall.status === 'connected' || activeCall.status === 'reconnecting') &&
     (activeCall.remoteCam || activeCall.remoteScreenSharing);
   const showLocalVideo = activeCall.localCam || activeCall.screenSharing;
   const anyVideo = showRemoteVideo || showLocalVideo;

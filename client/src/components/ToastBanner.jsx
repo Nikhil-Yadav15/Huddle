@@ -15,7 +15,7 @@ export default function ToastBanner() {
       role="status"
       aria-live="polite"
       style={{ boxShadow: 'var(--shadow-float)' }}
-      className={`animate-toast-enter fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-50 inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium max-w-[calc(100vw-2rem)] ${
+      className={`animate-toast-enter fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-[100] inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium max-w-[calc(100vw-2rem)] ${
         isAccent
           ? 'bg-[var(--color-accent-solid)] border-[var(--color-accent-border)] text-white'
           : 'bg-[var(--color-elevated)] border-[var(--color-border-strong)] text-[var(--color-text-primary)]'

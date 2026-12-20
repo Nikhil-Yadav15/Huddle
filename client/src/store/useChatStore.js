@@ -184,6 +184,8 @@ applyWallpaperToDom(initialWallpaper, false);
 let sendErrorTimer = null;
 let toastTimer = null;
 let callRingTimer = null;
+let isStartingCall = false;
+let isAcceptingCall = false;
 
 const CALL_RING_TIMEOUT_MS = 45000;
 
@@ -496,6 +498,9 @@ export const useChatStore = create((set, get) => ({
   toggleSound: () =>
     set((state) => {
       const next = !state.soundEnabled;
+      if (!next) {
+        stopAllRings();
+      }
       try {
         window.localStorage.setItem(SOUND_STORAGE_KEY, String(next));
       } catch {
@@ -1797,6 +1802,7 @@ export const useChatStore = create((set, get) => ({
 
   // ─── 1-on-1 Audio / Video Calling Actions ─────────────────────────────────
   startCall: async (peerId, mediaType = 'audio') => {
+    if (isStartingCall) return;
     const state = get();
     if (!state.me || !socket.connected) {
       state.setSendError('Disconnected from server. Cannot place call right now.');
@@ -1817,14 +1823,36 @@ export const useChatStore = create((set, get) => ({
       return;
     }
 
-    const wantVideo = mediaType === 'video';
-    const media = await acquireLocalMedia({ video: wantVideo, facingMode: 'user' });
+    isStartingCall = true;
+    let media;
+    try {
+      const wantVideo = mediaType === 'video';
+      media = await acquireLocalMedia({ video: wantVideo, facingMode: 'user' });
+    } finally {
+      isStartingCall = false;
+    }
+
     if (!media.ok) {
-      state.setSendError(media.error || 'Could not access microphone/camera.');
+      get().showToast(media.error || 'Could not access microphone/camera.', 'info');
+      get().setSendError(media.error || 'Could not access microphone/camera.');
       return;
     }
+
+    // Guard against leaving workspace, disconnecting, or receiving another call while waiting for permissions
+    const latestState = get();
+    if (!latestState.me || !socket.connected || latestState.activeCall) {
+      for (const t of media.stream.getTracks()) {
+        try {
+          t.stop();
+        } catch {
+          // Ignore
+        }
+      }
+      return;
+    }
+
     if (media.warning) {
-      state.showToast(media.warning, 'info');
+      latestState.showToast(media.warning, 'info');
     }
 
     const callId = generateCallId();
@@ -1990,6 +2018,7 @@ export const useChatStore = create((set, get) => ({
   },
 
   acceptCall: async (asVideoOverride) => {
+    if (isAcceptingCall) return;
     const call = get().activeCall;
     if (!call || call.direction !== 'incoming' || call.status !== 'ringing') {
       return;
@@ -2003,13 +2032,37 @@ export const useChatStore = create((set, get) => ({
         ? asVideoOverride
         : call.mediaType === 'video';
 
-    const media = await acquireLocalMedia({ video: wantVideo, facingMode: 'user' });
+    isAcceptingCall = true;
+    let media;
+    try {
+      media = await acquireLocalMedia({ video: wantVideo, facingMode: 'user' });
+    } finally {
+      isAcceptingCall = false;
+    }
     if (!media.ok) {
+      get().showToast(media.error || 'Could not access microphone/camera.', 'info');
       get().setSendError(media.error || 'Could not access microphone/camera.');
-      socket.emit('call:reject', { callId: call.callId, reason: 'No mic/camera' });
-      set({ activeCall: null });
+      if (get().activeCall?.callId === call.callId) {
+        if (socket.connected) {
+          socket.emit('call:reject', { callId: call.callId, reason: 'No mic/camera' });
+        }
+        set({ activeCall: null });
+      }
       return;
     }
+
+    // Guard against caller cancelling/hanging up while waiting for mic/camera permission
+    if (get().activeCall?.callId !== call.callId || !socket.connected) {
+      for (const t of media.stream.getTracks()) {
+        try {
+          t.stop();
+        } catch {
+          // Ignore
+        }
+      }
+      return;
+    }
+
     if (media.warning) {
       get().showToast(media.warning, 'info');
     }
@@ -2213,7 +2266,7 @@ export const useChatStore = create((set, get) => ({
     const nextCam = !call.localCam;
     const res = await setLocalCameraEnabled(nextCam);
     if (!res.ok) {
-      if (res.error) get().setSendError(res.error);
+      if (res.error) get().showToast(res.error, 'info');
       return;
     }
     const updated = {

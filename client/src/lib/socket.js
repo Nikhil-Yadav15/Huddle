@@ -58,6 +58,12 @@ export function initSocketListeners(useChatStore) {
 
   socket.on('disconnect', (reason) => {
     const state = useChatStore.getState();
+    if (state.activeCall) {
+      state.handleCallEnded({
+        callId: state.activeCall.callId,
+        reason: reason === 'io client disconnect' ? 'Ended' : 'Connection lost',
+      });
+    }
     if (reason === 'io client disconnect') {
       state.setConnectionStatus('disconnected');
     } else if (state.joinedName || state.isJoining) {
